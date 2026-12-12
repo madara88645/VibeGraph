@@ -16,3 +16,11 @@ docs
 tests
 *.md
 .claude
+explorer/dist-offline
+*.vibegraph.json
+!explorer/public/*.vibegraph.json
+
+.env.*
+**/__pycache__
+*.vibegraph.html
+explorer/public/graph_data.json

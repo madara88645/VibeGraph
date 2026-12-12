@@ -1,20 +1,14 @@
+# The hosted UI is built separately. Fly only runs the API.
 FROM python:3.12-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    HOST=0.0.0.0 \
-    PORT=8000
-
 WORKDIR /app
-
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY analyst/ ./analyst/
-COPY teacher/ ./teacher/
-COPY app/ ./app/
-COPY serve.py main.py ./
-
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY requirements-runtime.txt ./
+RUN --mount=type=secret,id=ca_bundle \
+    if [ -f /run/secrets/ca_bundle ]; then export PIP_CERT=/run/secrets/ca_bundle; fi && \
+    pip install --no-cache-dir -r requirements-runtime.txt
+COPY --chown=10001:10001 analyst/ ./analyst/
+COPY --chown=10001:10001 teacher/ ./teacher/
+COPY --chown=10001:10001 app/ ./app/
+USER 10001:10001
 EXPOSE 8000
-
 CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
