@@ -82,12 +82,13 @@ def _normalize_graph(
         normalized_nodes[node_id] = _node_data(raw_node)
 
     outgoing: dict[str, list[str]] = defaultdict(list)
-    # PERFORMANCE OPTIMIZATION (Bolt): Initialize dictionary with a single default value
-    # using the C-optimized dict.fromkeys() instead of a dictionary comprehension
-    # to significantly reduce initialization overhead.
     incoming_count = dict.fromkeys(normalized_nodes, 0)
     seen_edges: set[tuple[str, str]] = set()
     for raw_edge in edges:
+        data = raw_edge.get("data")
+        kind = data.get("kind") if isinstance(data, dict) else None
+        if (kind or raw_edge.get("kind") or "calls") != "calls":
+            continue
         source = raw_edge.get("source")
         target = raw_edge.get("target")
         if (
@@ -121,8 +122,6 @@ def build_learning_path(
     if not normalized_nodes:
         return []
 
-    # PERFORMANCE OPTIMIZATION (Bolt): Replaced max() with generator expression
-    # with an explicit for-loop to eliminate generator allocation overhead.
     max_fan_out = 0
     for node_id in normalized_nodes:
         fan_out = len(outgoing[node_id])
@@ -187,50 +186,36 @@ def build_learning_path(
         entries = list(scored)
 
     ordered_ids: list[str] = []
-    visited: set[str] = set()
-
-    # ⚡ Bolt Optimization: Initialize an unvisited_set to O(1) track unvisited nodes,
-    # eliminating an O(N) list comprehension inside the traversal loop.
-    # Time impact: ~18% reduction in execution time for large dense graphs (e.g. 1.37s -> 1.15s)
-    unvisited_set: set[str] = set(scored)
-
     queue: list[tuple[tuple[Any, ...], str]] = []
     enqueued: set[str] = set()
-    heappush = heapq.heappush
-    heappop = heapq.heappop
 
     def push(n_id: str) -> None:
-        if n_id not in visited and n_id not in enqueued:
+        if n_id not in enqueued:
             enqueued.add(n_id)
-            heappush(queue, (scored[n_id]["_sort"], n_id))
+            heapq.heappush(queue, (scored[n_id]["_sort"], n_id))
+
+    def traverse() -> None:
+        while queue:
+            _, current = heapq.heappop(queue)
+            ordered_ids.append(current)
+            for target in outgoing[current]:
+                push(target)
 
     for node_id in entries:
         push(node_id)
+    traverse()
 
-    while True:
-        while queue:
-            _, node_id = heappop(queue)
-            if node_id in visited:
-                continue
-            visited.add(node_id)
-            unvisited_set.discard(node_id)
-            ordered_ids.append(node_id)
-            for target in outgoing[node_id]:
-                push(target)
-
-        # Handle any unvisited subgraphs or isolated nodes
-        if not unvisited_set:
-            break
-
-        # Seed next phase of traversal with the highest priority unvisited node
-        best_remaining = min(unvisited_set, key=lambda nid: scored[nid]["_sort"])
-        push(best_remaining)
+    # Sort disconnected candidates once. Rescanning for a minimum for every
+    # isolated function would make a repository of helpers quadratic.
+    for seed in sorted(
+        scored.keys() - enqueued, key=lambda item: scored[item]["_sort"]
+    ):
+        if seed not in enqueued:
+            push(seed)
+            traverse()
 
     steps = []
     for index, node_id in enumerate(ordered_ids, start=1):
-        # PERFORMANCE OPTIMIZATION (Bolt): Replace dictionary comprehension
-        # with native C-optimized .copy() and .pop() to reduce CPU overhead
-        # when processing thousands of graph nodes.
         step = scored[node_id].copy()
         step.pop("_sort", None)
         step["step"] = index

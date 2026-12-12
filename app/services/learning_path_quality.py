@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import networkx as nx
+
 from app.services.learning_path import normalize_graph
 
 
@@ -25,10 +27,31 @@ class QualityReport:
         )
 
 
-def _call_edges(outgoing: dict[str, list[str]]) -> list[tuple[str, str]]:
+def _backward_edges(
+    order: list[str], outgoing: dict[str, list[str]]
+) -> list[tuple[str, str]]:
+    positions = {node_id: index for index, node_id in enumerate(order)}
     return [
-        (source, target) for source, targets in outgoing.items() for target in targets
+        (source, target)
+        for source, targets in outgoing.items()
+        if source in positions
+        for target in targets
+        if target in positions and positions[source] > positions[target]
     ]
+
+
+def _component_graph(order: list[str], outgoing: dict[str, list[str]]) -> nx.DiGraph:
+    """Group mutually recursive calls. No linear order can satisfy a cycle."""
+    graph = nx.DiGraph()
+    graph.add_nodes_from(order)
+    graph.add_edges_from(
+        (source, target)
+        for source, targets in outgoing.items()
+        if source in graph
+        for target in targets
+        if target in graph
+    )
+    return nx.condensation(graph)
 
 
 def _ordered_node_ids(steps: list[dict[str, Any]]) -> list[str]:
@@ -48,16 +71,14 @@ def assess_learning_path(
     normalized_nodes, outgoing, _ = normalize_graph(nodes, edges)
     expected_ids = set(normalized_nodes)
     ordered_ids = _ordered_node_ids(steps)
-    positions = {node_id: index for index, node_id in enumerate(ordered_ids)}
-
-    violating_edges: list[tuple[str, str]] = []
-    for caller, callee in _call_edges(outgoing):
-        caller_pos = positions.get(caller)
-        callee_pos = positions.get(callee)
-        if caller_pos is None or callee_pos is None:
-            continue
-        if caller_pos >= callee_pos:
-            violating_edges.append((caller, callee))
+    violating_edges = _backward_edges(ordered_ids, outgoing)
+    if violating_edges:
+        components = _component_graph(ordered_ids, outgoing).graph["mapping"]
+        violating_edges = [
+            (caller, callee)
+            for caller, callee in violating_edges
+            if components[caller] != components[callee]
+        ]
 
     caller_before_callee = not violating_edges
 
@@ -111,30 +132,18 @@ def repair_caller_before_callee(
     ordered_ids: list[str],
     outgoing: dict[str, list[str]],
 ) -> list[str]:
-    """Move callers before callees when leftover or AI ordering violates Q1."""
-    order = list(ordered_ids)
-    edges = _call_edges(outgoing)
-    if not edges:
-        return order
-
-    limit = len(order) ** 2 + 1
-    for _ in range(limit):
-        positions = {node_id: index for index, node_id in enumerate(order)}
-        violation: tuple[str, str] | None = None
-        for caller, callee in edges:
-            caller_pos = positions.get(caller)
-            callee_pos = positions.get(callee)
-            if caller_pos is None or callee_pos is None:
-                continue
-            if caller_pos > callee_pos:
-                violation = (caller, callee)
-                break
-        if violation is None:
-            break
-        caller, callee = violation
-        order.remove(caller)
-        order.insert(order.index(callee), caller)
-    return order
+    """Keep the original priority among ready groups and within each cycle."""
+    if not _backward_edges(ordered_ids, outgoing):
+        return list(ordered_ids)
+    components = _component_graph(ordered_ids, outgoing)
+    group_for = components.graph["mapping"]
+    members: dict[int, list[str]] = {}
+    for node_id in ordered_ids:
+        members.setdefault(group_for[node_id], []).append(node_id)
+    # SCC numbers depend on DFS order. Rank by first input position instead.
+    priority = {key: index for index, key in enumerate(members)}
+    groups = nx.lexicographical_topological_sort(components, key=priority.__getitem__)
+    return [node_id for group in groups for node_id in members[group]]
 
 
 def apply_learning_path_quality(
@@ -145,15 +154,16 @@ def apply_learning_path_quality(
     if not steps:
         return steps
 
-    report = assess_learning_path(steps, nodes, edges)
-    if report.caller_before_callee:
-        return steps
-
     _, outgoing, _ = normalize_graph(nodes, edges)
+    ordered_ids = _ordered_node_ids(steps)
+    repaired_ids = repair_caller_before_callee(ordered_ids, outgoing)
+    if repaired_ids == ordered_ids and all(
+        step.get("step") == index for index, step in enumerate(steps, start=1)
+    ):
+        return steps
     by_id = {
         step["node_id"]: step for step in steps if isinstance(step.get("node_id"), str)
     }
-    repaired_ids = repair_caller_before_callee(_ordered_node_ids(steps), outgoing)
     return [
         {**by_id[node_id], "step": index}
         for index, node_id in enumerate(repaired_ids, start=1)
