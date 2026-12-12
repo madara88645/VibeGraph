@@ -15,8 +15,8 @@ export default defineConfig(({ mode }) => ({
           outDir: 'dist-offline',
           // The offline viewer has no origin from which to load another chunk.
           assetsInlineLimit: 256 * 1024,
-          // One file by design. Keep the regular build's 500 KB warning.
-          chunkSizeWarningLimit: 950,
+          // One file including Agent Lab. Keep the regular build's 500 KB warning.
+          chunkSizeWarningLimit: 1000,
           modulePreload: false,
           rolldownOptions: { output: { codeSplitting: false } },
         }

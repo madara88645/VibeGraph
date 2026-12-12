@@ -1,5 +1,16 @@
 import { offline, bundled } from './offline';
-import { BookOpen, ChevronRight, FileJson, CodeXml, Languages, Moon, Settings2, Sun } from 'lucide-react';
+import {
+  ArrowLeft,
+  FlaskConical,
+  BookOpen,
+  ChevronRight,
+  FileJson,
+  CodeXml,
+  Languages,
+  Moon,
+  Settings2,
+  Sun,
+} from 'lucide-react';
 import ProjectUpload from '../components/ProjectUpload';
 import SearchBar from '../components/SearchBar';
 import { useLocale } from '../i18n/locale';
@@ -11,6 +22,9 @@ export default function TopBar({
   demo,
   snapshot,
   onHome,
+  onLab,
+  inLab,
+  busy,
   allNodes,
   onSelect,
   ai,
@@ -43,6 +57,7 @@ export default function TopBar({
       <button
         type="button"
         className="vg-brand"
+        disabled={busy}
         onClick={onHome}
         title={t('Home', 'Ana sayfa')}
         aria-label={t('VibeGraph home', 'VibeGraph ana sayfası')}
@@ -67,13 +82,26 @@ export default function TopBar({
         )}
         {!hasGraph && (
           <a
-            className="top-link"
+            className="top-link github-link"
             href="https://github.com/madara88645/VibeGraph"
             target="_blank"
             rel="noreferrer"
           >
             <CodeXml size={16} /> GitHub
           </a>
+        )}
+        {onLab && (
+          <button
+            type="button"
+            className="top-link lab-link"
+            onClick={onLab}
+            disabled={busy}
+            aria-label={inLab ? t('Back to explorer', 'Gezgine dön') : 'Agent Lab'}
+            title={inLab ? t('Back to explorer', 'Gezgine dön') : 'Agent Lab'}
+          >
+            {inLab ? <ArrowLeft size={16} /> : <FlaskConical size={16} />}
+            <span>{inLab ? t('Explorer', 'Gezgin') : 'Agent Lab'}</span>
+          </button>
         )}
         {hasGraph && !snapshot && (
           <button
@@ -90,6 +118,7 @@ export default function TopBar({
         {!offline && (
           <button
             className="top-link ai-link"
+            disabled={busy}
             onClick={() => ai.openAiSettings()}
             title={t('AI Settings', 'YZ ayarları') + ' · ' + model}
             aria-label={t('AI Settings', 'YZ ayarları')}

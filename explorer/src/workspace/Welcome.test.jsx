@@ -47,4 +47,14 @@ describe('Welcome', () => {
     expect(screen.queryByRole('menuitem', { name: 'Export as PNG' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Export as SVG' })).not.toBeInTheDocument();
   });
+
+  it('opens the comparison instead of loading a sample graph', async () => {
+    const user = userEvent.setup();
+    const onLab = vi.fn();
+    const onLoadDemo = vi.fn();
+    render(<Welcome onLab={onLab} onLoadDemo={onLoadDemo} />);
+    await user.click(screen.getByRole('button', { name: /Compare agents/ }));
+    expect(onLab).toHaveBeenCalledOnce();
+    expect(onLoadDemo).not.toHaveBeenCalled();
+  });
 });

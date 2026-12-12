@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CornerDownRight,
   FolderOpen,
+  FlaskConical,
   GitBranch,
   ListTree,
   LockKeyhole,
@@ -126,7 +127,7 @@ function Example({ onOpen, busy }) {
   );
 }
 
-export default function Welcome({ onRequestUpload, onLoadDemo, isDemoLoading, onImport }) {
+export default function Welcome({ onLab, onRequestUpload, onLoadDemo, isDemoLoading, onImport }) {
   const { t } = useLocale();
   const actions = [
     {
@@ -156,6 +157,19 @@ export default function Welcome({ onRequestUpload, onLoadDemo, isDemoLoading, on
         'İlgili dosya yolları ve satır numaralarından kodlama ajanına bir not hazırla.',
       ),
     },
+    ...(onLab
+      ? [
+          {
+            mode: 'lab',
+            Icon: FlaskConical,
+            title: t('Compare agents', 'Ajanları karşılaştır'),
+            text: t(
+              'See when a brief or skill helped a model fix a bug in Agent Lab.',
+              'Hata çözerken bağlam ve becerinin etkisini Agent Lab’de ölç.',
+            ),
+          },
+        ]
+      : []),
   ];
   return (
     <main className="welcome">
@@ -211,9 +225,13 @@ export default function Welcome({ onRequestUpload, onLoadDemo, isDemoLoading, on
           </section>
           <Example onOpen={onLoadDemo} busy={isDemoLoading} />
         </div>
-        <div className="welcome-actions">
+        <div className={onLab ? 'welcome-actions with-lab' : 'welcome-actions'}>
           {actions.map(({ mode, Icon: _Icon, title, text }) => (
-            <button key={mode} onClick={() => onLoadDemo?.(mode)} disabled={isDemoLoading}>
+            <button
+              key={mode}
+              onClick={mode === 'lab' ? onLab : () => onLoadDemo?.(mode)}
+              disabled={isDemoLoading}
+            >
               <_Icon size={19} />
               <span>
                 <strong>
