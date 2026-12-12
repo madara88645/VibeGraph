@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from analyst.languages.base import FileAnalysis
+from analyst.languages.base import FileAnalysis, attach_fingerprints
 
 
 class PythonAnalyzer:
@@ -99,6 +99,7 @@ class PythonAnalyzer:
         for _, node_data in visitor.graph.nodes(data=True):
             node_data.setdefault("language", self.language_id)
 
+        attach_fingerprints(visitor.graph, source)
         return FileAnalysis(
             file_path=file_path,
             graph=visitor.graph,

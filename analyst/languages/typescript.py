@@ -12,7 +12,7 @@ Inherits the JavaScript analyser and:
 
 from typing import Any
 
-from analyst.languages.base import FileAnalysis
+from analyst.languages.base import FileAnalysis, attach_fingerprints
 from analyst.languages.javascript import (
     JavaScriptAnalyzer,
     _Walker,
@@ -124,12 +124,15 @@ class TypeScriptAnalyzer(JavaScriptAnalyzer):
         # edges for them are misleading.
         imports = [imp for imp in imports if not imp.get("_type_only")]
 
+        attach_fingerprints(walker.graph, source)
         return FileAnalysis(
             file_path=file_path,
             graph=walker.graph,
             top_level_definitions=list(walker.top_level_definitions),
             definitions=list(walker.definitions),
             pending_calls=list(walker.pending_calls),
+            exports=walker.exports,
+            pending_renders=walker.pending_renders,
             imports=imports,
         )
 

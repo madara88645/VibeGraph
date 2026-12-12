@@ -20,6 +20,16 @@ IGNORED_DIRS = frozenset(
         "env",
         ".venv",
         "__pycache__",
+        "dist",
+        "dist-offline",
+        ".ruff_cache",
+        ".next",
+        ".nuxt",
+        ".tox",
+        ".cache",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".turbo",
     }
 )
 
@@ -262,6 +272,7 @@ class CallGraphVisitor(ast.NodeVisitor):
         self.top_level_definitions: list[dict[str, Any]] = []
         self.file_path = file_path
         self.pending_calls: list[tuple[str, dict]] = []
+        self.receivers: dict[str, str] = {}
 
     def _metadata_for_definition(self, node, name: str) -> dict[str, Any]:
         end_lineno = getattr(node, "end_lineno", node.lineno)
@@ -379,7 +390,9 @@ class CallGraphVisitor(ast.NodeVisitor):
         if is_top_level:
             self.top_level_definitions.append(record)
 
+        previous_receivers, self.receivers = self.receivers, {}
         self.generic_visit(node)
+        self.receivers = previous_receivers
         self.current_scope = previous_scope
 
     visit_AsyncFunctionDef = visit_FunctionDef
@@ -412,14 +425,40 @@ class CallGraphVisitor(ast.NodeVisitor):
         if is_top_level:
             self.top_level_definitions.append(record)
 
+        previous_receivers, self.receivers = self.receivers, {}
         self.generic_visit(node)
+        self.receivers = previous_receivers
         self.class_stack.pop()
         self.current_scope = previous_scope
+
+    def visit_Name(self, node):
+        if isinstance(node.ctx, (ast.Store, ast.Del)):
+            self.receivers.pop(node.id, None)
+
+    def visit_Assign(self, node):
+        self.generic_visit(node)
+        for target in node.targets:
+            self._bind_receiver(target, node.value)
+
+    def visit_AnnAssign(self, node):
+        self.generic_visit(node)
+        self._bind_receiver(node.target, node.value)
+
+    def _bind_receiver(self, target, value):
+        # Track straightforward construction only, scoped to the current body.
+        if (
+            isinstance(target, ast.Name)
+            and isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Name)
+        ):
+            self.receivers[target.id] = value.func.id
 
     def visit_Call(self, node):
         info = self._extract_callee(node)
         if info is not None:
             info["lineno"] = getattr(node, "lineno", None)
+            if info.get("base") in self.receivers and len(info["parts"]) == 1:
+                info["receiver_class"] = self.receivers[info["base"]]
             self.pending_calls.append((self.current_scope, info))
         self.generic_visit(node)
 
@@ -534,7 +573,7 @@ class CodeAnalyzer:
                         if dir_entry.is_dir(follow_symlinks=False):
                             if dir_entry.name not in IGNORED_DIRS:
                                 stack.append(dir_entry.path)
-                        elif dir_entry.is_file():
+                        elif dir_entry.is_file(follow_symlinks=False):
                             language_analyzer = get_analyzer_for_path(dir_entry.path)
                             if language_analyzer is None:
                                 continue
@@ -570,8 +609,10 @@ class CodeAnalyzer:
             return cached
 
         # ---- Pass 1: parse + visit each file via its language plugin ----
-        per_file: list[dict] = []
-        symbol_table: dict[str, str] = {}  # short_name -> canonical id
+        from analyst.linker import ProjectLinker, SourceUnit
+
+        files.sort(key=lambda item: item[1])
+        per_file: list[SourceUnit] = []
 
         from analyst.languages.base import ParseError
 
@@ -607,16 +648,13 @@ class CodeAnalyzer:
                     self.errors.append(f"Could not parse {safe_name}")
                     continue
                 per_file.append(
-                    {
-                        "file_path": file_path,
-                        "safe_name": safe_name,
-                        "analysis": analysis,
-                        "analyzer": language_analyzer,
-                    }
+                    SourceUnit(
+                        safe_name,
+                        analysis,
+                        language_analyzer,
+                        language_analyzer.module_id_from_path(file_path, dir_path),
+                    )
                 )
-                for d in analysis.top_level_definitions:
-                    # First definition wins on collision (deterministic by walk order).
-                    symbol_table.setdefault(d["name"], d["name"])
                 self.definitions.extend(analysis.definitions)
             if _profile is not None:
                 _profile["pass1_analyze_files_ms"] = round(
@@ -630,73 +668,13 @@ class CodeAnalyzer:
                 _profile["parse_total_ms"] = round(_pd.get("parse_total_ms", 0.0), 2)
                 _PROFILE_DATA.data = None
 
-        # ---- Pass 2: resolve calls into typed edges ----
-        graphs: list[nx.DiGraph] = []
-        stub_metadata: dict[str, dict] = {}
-
-        _t_pass2 = time.perf_counter() if _profile is not None else 0.0
-        for entry in per_file:
-            analysis = entry["analysis"]
-            language_analyzer = entry["analyzer"]
-            imports = analysis.imports
-            local_def_ids = set(analysis.graph.nodes())
-            local_modules = _local_modules_for(language_analyzer)
-            for scope, info in analysis.pending_calls:
-                target_id, attrs = self._resolve_call(
-                    info=info,
-                    file_path=entry["file_path"],
-                    imports=imports,
-                    symbol_table=symbol_table,
-                    local_modules=local_modules,
-                    local_def_ids=local_def_ids,
-                    builtins=language_analyzer.builtins,
-                    stdlib_modules=language_analyzer.stdlib_modules,
-                )
-                analysis.graph.add_edge(scope, target_id)
-                if attrs is not None:
-                    existing = stub_metadata.get(target_id)
-                    if existing is None or _is_better_stub(attrs, existing):
-                        stub_metadata[target_id] = attrs
-            graphs.append(analysis.graph)
+        start = time.perf_counter()
+        self.graph = ProjectLinker(per_file).link()
         if _profile is not None:
             _profile["pass2_resolve_calls_ms"] = round(
-                (time.perf_counter() - _t_pass2) * 1000, 2
+                (time.perf_counter() - start) * 1000, 2
             )
-
-        _t_compose = time.perf_counter() if _profile is not None else 0.0
-        if graphs:
-            self.graph = nx.compose_all(graphs)
-        if _profile is not None:
-            _profile["compose_all_ms"] = round(
-                (time.perf_counter() - _t_compose) * 1000, 2
-            )
-
-        # ---- Add module nodes + contains/imports edges ----
-        _t_module = time.perf_counter() if _profile is not None else 0.0
-        self._add_module_nodes(per_file, dir_path, symbol_table)
-        if _profile is not None:
-            _profile["module_nodes_ms"] = round(
-                (time.perf_counter() - _t_module) * 1000, 2
-            )
-
-        # ---- Enrich any stub-only nodes with metadata ----
-        for node_id, attrs in stub_metadata.items():
-            if node_id in self.graph:
-                existing = self.graph.nodes[node_id]
-                if not existing.get("type"):
-                    existing.update(attrs)
-            else:
-                # add_edge would have created it, but just in case:
-                self.graph.add_node(node_id, **attrs)
-
-        # ---- Final safety net: any remaining type-less node becomes "unresolved" ----
-        for node_id, data in self.graph.nodes(data=True):
-            if not data.get("type"):
-                data["type"] = "unresolved"
-                data.setdefault("label", node_id)
-
-        if _profile is not None:
-            _profile["graphs_count"] = len(graphs)
+            _profile["graphs_count"] = len(per_file)
             _profile["final_node_count"] = self.graph.number_of_nodes()
             _profile["final_edge_count"] = self.graph.number_of_edges()
             for lang_profile in _profile.get("language_profiles", {}).values():
@@ -767,61 +745,15 @@ class CodeAnalyzer:
                 return {}
             return {"error": err}
 
-        graph = analysis.graph
-        # Build a single-file symbol table from this file's definitions only.
-        symbol_table = {d["name"]: d["name"] for d in analysis.top_level_definitions}
-        local_modules = language_analyzer.get_local_modules(project_root)
+        from analyst.linker import ProjectLinker, SourceUnit
 
-        local_def_ids = set(graph.nodes())
-        stub_metadata: dict[str, dict] = {}
-        for scope, info in analysis.pending_calls:
-            target_id, attrs = self._resolve_call(
-                info=info,
-                file_path=file_path,
-                imports=analysis.imports,
-                symbol_table=symbol_table,
-                local_modules=local_modules,
-                local_def_ids=local_def_ids,
-                builtins=language_analyzer.builtins,
-                stdlib_modules=language_analyzer.stdlib_modules,
-            )
-            graph.add_edge(scope, target_id)
-            if attrs is not None:
-                existing = stub_metadata.get(target_id)
-                if existing is None or _is_better_stub(attrs, existing):
-                    stub_metadata[target_id] = attrs
-
-        # Apply stub metadata to nodes that have no type yet.
-        for node_id, attrs in stub_metadata.items():
-            if node_id in graph:
-                existing = graph.nodes[node_id]
-                if not existing.get("type"):
-                    existing.update(attrs)
-            else:
-                graph.add_node(node_id, **attrs)
-
-        # Add a module node and contains edges for this single file.
-        module_id = "module:" + language_analyzer.module_id_from_path(
-            file_path, project_root
+        unit = SourceUnit(
+            safe_name,
+            analysis,
+            language_analyzer,
+            language_analyzer.module_id_from_path(file_path, project_root),
         )
-        if module_id not in graph:
-            graph.add_node(
-                module_id,
-                type="module",
-                file=file_path,
-                label=os.path.basename(file_path),
-                entry_point=False,
-                language=language_analyzer.language_id,
-            )
-        for d in analysis.top_level_definitions:
-            if d["name"] in graph:
-                graph.add_edge(module_id, d["name"], edge_type="contains")
-
-        # Final safety: any remaining type-less node becomes "unresolved".
-        for node_id, data in graph.nodes(data=True):
-            if not data.get("type"):
-                data["type"] = "unresolved"
-                data.setdefault("label", node_id)
+        graph = ProjectLinker([unit]).link()
 
         if merge:
             self.definitions.extend(analysis.definitions)
@@ -834,319 +766,6 @@ class CodeAnalyzer:
             "definitions": analysis.definitions,
             "graph": graph,
         }
-
-    # ------------------------------------------------------------------
-    # Shared helpers
-    # ------------------------------------------------------------------
-
-    def _parse_and_visit(
-        self,
-        file_path: str,
-        safe_name: str,
-        merge: bool,
-        project_root: str | None = None,
-    ) -> dict | None:
-        """Read, parse, walk one file. Returns None on error (and records it).
-
-        ``project_root`` controls which directory is scanned to determine which
-        imports are "local". Directory mode passes the upload root so that
-        ``from pkg.sub import X`` is recognised as local even when the file
-        being parsed is itself nested inside ``pkg/sub/``.
-        """
-        try:
-            with open(file_path, "rb") as f:
-                source = f.read()
-            tree = _parse_cached(source, filename=file_path)
-        except SyntaxError:
-            err = f"Syntax error in {safe_name}"
-        except (UnicodeDecodeError, ValueError):
-            err = f"Could not decode {safe_name}"
-        except OSError:
-            err = f"Could not read {safe_name}"
-        else:
-            visitor = CallGraphVisitor(file_path)
-            visitor.visit(tree)
-            scan_root = project_root or os.path.dirname(os.path.abspath(file_path))
-            local_modules = CodeAnalyzer._get_local_modules(scan_root)
-            imports = _extract_imports(tree, local_modules)
-            return {
-                "file_path": file_path,
-                "tree": tree,
-                "visitor": visitor,
-                "imports": imports,
-            }
-
-        self.errors.append(err)
-        return None
-
-    def _resolve_call(
-        self,
-        info: dict,
-        file_path: str,
-        imports: list[dict],
-        symbol_table: dict[str, str],
-        local_modules: frozenset[str],
-        local_def_ids: set[str],
-        builtins: frozenset[str] = PY_BUILTINS,
-        stdlib_modules: frozenset[str] = STDLIB_MODULES,
-    ) -> tuple[str, dict | None]:
-        """Resolve a queued call to a graph node id and (optional) stub attrs.
-
-        Returns (target_id, attrs). If ``attrs`` is None, the target is a real
-        definition (already a node with full metadata) and no stub creation is
-        needed. Otherwise ``attrs`` describes the typed stub to register.
-        """
-        kind = info["kind"]
-        name = info["name"]
-
-        # ---- self.X / cls.X inside a class body ----
-        if kind == "self_method":
-            qualified = f"{info['class']}.{name}"
-            if qualified in local_def_ids:
-                return qualified, None
-            # Not a local method — likely inherited or dynamically attached.
-            stub_id = f"unresolved:{qualified}"
-            return stub_id, {
-                "type": "unresolved",
-                "label": qualified,
-                "file": None,
-            }
-
-        # ---- bare-name calls: foo() ----
-        if kind == "name":
-            # 1. Defined in this file
-            if name in local_def_ids:
-                return name, None
-            # 2. Built-in (per-language)
-            if name in builtins:
-                stub_id = f"builtin:{name}"
-                return stub_id, {
-                    "type": "builtin",
-                    "label": name,
-                    "file": None,
-                }
-            # 3. Brought in via `from M import name [as alias]`
-            for imp in imports:
-                if imp["kind"] != "from":
-                    continue
-                if name in imp["asnames"]:
-                    # Map the local alias back to the original symbol name.
-                    idx = imp["asnames"].index(name)
-                    real_name = imp["names"][idx]
-                    if imp["is_local"] and real_name in symbol_table:
-                        # Cross-file local resolution: link to the canonical
-                        # node already produced by the defining file.
-                        return symbol_table[real_name], None
-                    if imp["is_local"]:
-                        stub_id = (
-                            f"local:{imp['module']}.{real_name}"
-                            if imp["module"]
-                            else real_name
-                        )
-                        return stub_id, {
-                            "type": "imported_local",
-                            "label": real_name,
-                            "module": imp["module"] or None,
-                            "file": None,
-                        }
-                    label = (
-                        f"{imp['module']}.{real_name}" if imp["module"] else real_name
-                    )
-                    stub_id = f"external:{label}"
-                    return stub_id, {
-                        "type": "external",
-                        "label": label,
-                        "module": imp["module"] or None,
-                        "file": None,
-                    }
-            # 4. Cross-file canonical match (no explicit import; rare but useful)
-            if name in symbol_table:
-                return symbol_table[name], None
-            # 5. Final fallthrough
-            stub_id = f"unresolved:{name}"
-            return stub_id, {
-                "type": "unresolved",
-                "label": name,
-                "file": None,
-            }
-
-        # ---- attribute calls: obj.foo() / module.foo() / a.b.c.foo() ----
-        if kind == "attribute":
-            base = info.get("base")
-            parts = info.get("parts") or [name]
-
-            # Try to map the base to an imported module / alias.
-            if base is not None:
-                for imp in imports:
-                    if imp["kind"] == "import":
-                        # `import M [as alias]` -> alias is in asnames
-                        for alias in imp["asnames"]:
-                            top = alias.split(".")[0]
-                            if base == top or base == alias:
-                                full = f"{imp['module']}." + ".".join(parts)
-                                if imp["is_local"]:
-                                    if name in symbol_table:
-                                        return symbol_table[name], None
-                                    stub_id = f"local:{full}"
-                                    return stub_id, {
-                                        "type": "imported_local",
-                                        "label": full,
-                                        "module": imp["module"],
-                                        "file": None,
-                                    }
-                                stub_id = f"external:{full}"
-                                return stub_id, {
-                                    "type": "external",
-                                    "label": full,
-                                    "module": imp["module"],
-                                    "file": None,
-                                }
-                    elif imp["kind"] == "from":
-                        # `from M import X` -> X.method() means base==X
-                        if base in imp["asnames"]:
-                            idx = imp["asnames"].index(base)
-                            real_name = imp["names"][idx]
-                            full_label = ".".join([real_name] + parts)
-                            if imp["is_local"]:
-                                # If X is a class we ingested, map to X.method
-                                qualified = f"{real_name}.{name}"
-                                if qualified in symbol_table:
-                                    return symbol_table[qualified], None
-                                stub_id = (
-                                    f"local:{imp['module']}.{full_label}"
-                                    if imp["module"]
-                                    else f"local:{full_label}"
-                                )
-                                return stub_id, {
-                                    "type": "imported_local",
-                                    "label": full_label,
-                                    "module": imp["module"] or None,
-                                    "file": None,
-                                }
-                            ext_label = (
-                                f"{imp['module']}.{full_label}"
-                                if imp["module"]
-                                else full_label
-                            )
-                            stub_id = f"external:{ext_label}"
-                            return stub_id, {
-                                "type": "external",
-                                "label": ext_label,
-                                "module": imp["module"] or None,
-                                "file": None,
-                            }
-
-                # Stdlib fallback: os.path.exists(), json.loads(), etc.
-                if base in stdlib_modules:
-                    full = f"{base}." + ".".join(parts)
-                    stub_id = f"external:{full}"
-                    return stub_id, {
-                        "type": "external",
-                        "label": full,
-                        "module": base,
-                        "file": None,
-                    }
-
-            # If just the method name happens to match a known qualified
-            # method (e.g. `obj.run()` and `Foo.run` exists), skip — too
-            # ambiguous without type inference. Fall through to unresolved.
-            stub_id = f"unresolved:{name}"
-            return stub_id, {
-                "type": "unresolved",
-                "label": name,
-                "file": None,
-            }
-
-        # Defensive default — should not happen.
-        stub_id = f"unresolved:{name}"
-        return stub_id, {
-            "type": "unresolved",
-            "label": name,
-            "file": None,
-        }
-
-    def _add_module_nodes(
-        self,
-        per_file: list[dict],
-        project_root: str,
-        symbol_table: dict[str, str],
-    ) -> None:
-        """Add a `module:<dotted>` node per file plus contains/imports edges.
-
-        Module nodes give the graph a coarse top-level structure: every
-        function/class is anchored to the file it lives in, and cross-file
-        imports show up as inter-module arrows so the user can read the
-        project's high-level shape at a glance. Module ids are computed by
-        each file's language plugin (Python strips ``.py`` and ``__init__``;
-        JavaScript strips ``.js / .jsx / .mjs / .cjs`` and ``index``).
-        """
-        for entry in per_file:
-            analysis = entry["analysis"]
-            language_analyzer = entry["analyzer"]
-            if not analysis.top_level_definitions and not analysis.pending_calls:
-                entry["module_id"] = None
-                continue
-            mod_id = "module:" + language_analyzer.module_id_from_path(
-                entry["file_path"], project_root
-            )
-            entry["module_id"] = mod_id
-            self.graph.add_node(
-                mod_id,
-                type="module",
-                file=entry["file_path"],
-                label=os.path.basename(entry["file_path"]),
-                entry_point=False,
-                language=language_analyzer.language_id,
-            )
-
-        # contains: module -> top-level definitions in that file.
-        for entry in per_file:
-            mod_id = entry["module_id"]
-            if mod_id is None:
-                continue
-            for d in entry["analysis"].top_level_definitions:
-                if d["name"] in self.graph:
-                    self.graph.add_edge(mod_id, d["name"], edge_type="contains")
-
-        # imports: module -> module (only for local imports we can resolve).
-        module_id_by_dotted: dict[str, str] = {}
-        for entry in per_file:
-            if entry["module_id"] is None:
-                continue
-            dotted = entry["analyzer"].module_id_from_path(
-                entry["file_path"], project_root
-            )
-            module_id_by_dotted[dotted] = entry["module_id"]
-
-        for entry in per_file:
-            mod_id = entry["module_id"]
-            if mod_id is None:
-                continue
-            seen: set[str] = set()
-            for imp in entry["analysis"].imports:
-                if not imp["is_local"]:
-                    continue
-                target_dotted = imp["module"]
-                if not target_dotted:
-                    continue
-                # Try direct match, then progressively shorter prefixes for
-                # `from pkg.sub import X` style imports. JS imports use
-                # relative paths like ``./foo`` — those don't match anything
-                # in module_id_by_dotted (which keys by dotted name), so they
-                # fall through to "no edge" silently. That's acceptable for
-                # the first pass; cross-file JS edges are nice-to-have.
-                target_node = module_id_by_dotted.get(target_dotted)
-                if target_node is None:
-                    parts = target_dotted.split(".")
-                    while parts and target_node is None:
-                        parts.pop()
-                        target_node = module_id_by_dotted.get(".".join(parts))
-                if target_node is None or target_node == mod_id:
-                    continue
-                if target_node in seen:
-                    continue
-                seen.add(target_node)
-                self.graph.add_edge(mod_id, target_node, edge_type="imports")
 
     # ------------------------------------------------------------------
     # Dependency extraction via import analysis
@@ -1230,12 +849,14 @@ class CodeAnalyzer:
             try:
                 with os.scandir(current_dir) as it:
                     for entry in it:
-                        if entry.is_dir():
+                        if entry.is_dir(follow_symlinks=False):
                             if entry.name not in IGNORED_DIRS:
                                 new_parts = base_parts + [entry.name]
                                 local_mods.add(".".join(new_parts))
                                 stack.append((entry.path, new_parts))
-                        elif entry.is_file() and entry.name.endswith(".py"):
+                        elif entry.is_file(
+                            follow_symlinks=False
+                        ) and entry.name.endswith(".py"):
                             mod_name = entry.name[:-3]
                             if mod_name == "__init__":
                                 continue

@@ -11,6 +11,7 @@ The plugin recognises:
   * Class fields whose value is an arrow function or function expression
   * ESM ``import`` statements (default, named, namespace)
   * ``require("…")`` bound to a const/let/var (single or destructured)
+  * Anonymous test cases in conventional test files
   * Calls — bare names, member expressions, and ``this.method()``
 
 It deliberately does *not* try to do dataflow (e.g. ``app.get('/x', h)`` →
@@ -19,13 +20,15 @@ route registration). That's a future enhancement gated on parity tests.
 
 from __future__ import annotations
 
+from hashlib import blake2s
 import os
+import re
 import time
 from typing import Any
 
 import networkx as nx
 
-from analyst.languages.base import FileAnalysis
+from analyst.languages.base import FileAnalysis, attach_fingerprints
 from analyst.tree_sitter_loader import get_parser
 
 # ECMAScript globals + browser/Node globals that show up unqualified in
@@ -381,12 +384,15 @@ class JavaScriptAnalyzer:
                 + (time.perf_counter() - t_walk) * 1000
             )
 
+        attach_fingerprints(walker.graph, source)
         return FileAnalysis(
             file_path=file_path,
             graph=walker.graph,
             top_level_definitions=list(walker.top_level_definitions),
             definitions=list(walker.definitions),
             pending_calls=list(walker.pending_calls),
+            exports=walker.exports,
+            pending_renders=walker.pending_renders,
             imports=imports,
         )
 
@@ -418,6 +424,18 @@ class _Walker:
         self.definitions: list[dict[str, Any]] = []
         self.top_level_definitions: list[dict[str, Any]] = []
         self.pending_calls: list[tuple[str, dict[str, Any]]] = []
+        self.pending_renders: list[tuple[str, dict[str, Any]]] = []
+        self.exports: dict[str, tuple[str, str]] = {}
+        path = file_path.replace("\\", "/")
+        self.in_test_file = bool(
+            re.search(
+                r"(?:^|/)(?:tests?|specs?|__tests__)/|\.(?:test|spec)\.[cm]?[jt]sx?$",
+                path,
+                re.I,
+            )
+        )
+        self.case_counts: dict[str, int] = {}
+        self.case_number = 0
 
     # --- text/position helpers ---
 
@@ -436,8 +454,132 @@ class _Walker:
         for child in root.children:
             self._visit_top_level(child)
 
+    def _unwrap_component(self, value):
+        """Recognise the common React wrappers without inferring arbitrary HOCs."""
+        while value is not None and value.type == "call_expression":
+            callee = value.child_by_field_name("function")
+            args = value.child_by_field_name("arguments")
+            if (
+                not callee
+                or self._text(callee)
+                not in {"memo", "React.memo", "forwardRef", "React.forwardRef"}
+                or not args
+                or not args.named_children
+            ):
+                break
+            value = args.named_children[0]
+        return value
+
+    def _collect_exports(self, node) -> bool:
+        if any(child.type == "type" for child in node.children):
+            return False
+        path = node.child_by_field_name("source")
+        module = _strip_string_quotes(self._text(path)) if path else ""
+        for clause in node.named_children:
+            if clause.type != "export_clause":
+                continue
+            for spec in clause.named_children:
+                if spec.type != "export_specifier" or any(
+                    c.type == "type" for c in spec.children
+                ):
+                    continue
+                name = spec.child_by_field_name("name")
+                alias = spec.child_by_field_name("alias")
+                if name:
+                    self.exports[self._text(alias or name)] = (module, self._text(name))
+        if not any(child.type == "default" for child in node.children):
+            return False
+        declaration = node.child_by_field_name("declaration")
+        if declaration is not None:
+            name = declaration.child_by_field_name("name")
+            if name:
+                self.exports["default"] = ("", self._text(name))
+            return False
+        value = self._unwrap_component(node.child_by_field_name("value"))
+        if value is None:
+            return False
+        if value.type == "identifier":
+            self.exports["default"] = ("", self._text(value))
+        elif value.type in {"arrow_function", "function_expression", "function"}:
+            ident = value.child_by_field_name("name")
+            name = self._text(ident) if ident else "default"
+            self.exports["default"] = ("", name)
+            self._visit_function_value(value, name, True, self._lineno(node))
+            return True
+        return False
+
+    def _test_cases(self, statement) -> bool:
+        """Treat literal it/test registrations as reviewable callers.
+
+        Only visit statements at module or suite scope. Hash suite and case
+        names to preserve identity across reordered tests without putting test
+        titles (arbitrary user strings) in snapshots, UI labels or agent notes.
+        A parameterized registration is a single candidate, never a run count.
+        """
+        pending = [(statement, b"")]
+        found = False
+        while pending:
+            stmt, parent = pending.pop()
+            if stmt.type != "expression_statement" or not stmt.named_children:
+                continue
+            registration = stmt.named_children[0]
+            if registration.type != "call_expression":
+                continue
+            callee = registration.child_by_field_name("function")
+            args = registration.child_by_field_name("arguments")
+            if callee is None or args is None:
+                continue
+            if callee.type == "call_expression":
+                callee = callee.child_by_field_name("function")
+                if callee is None or not self._text(callee).endswith(".each"):
+                    continue
+            name = self._text(callee).split(".")
+            if name[0] not in {"describe", "suite", "it", "test"} or any(
+                part not in {"only", "concurrent", "each"} for part in name[1:]
+            ):
+                continue
+            values = [n for n in args.named_children if n.type != "comment"]
+            if len(values) < 2 or values[0].type not in {"string", "template_string"}:
+                continue
+            callback = next(
+                (
+                    value
+                    for value in values[1:]
+                    if value.type
+                    in {"function_expression", "arrow_function", "function"}
+                ),
+                None,
+            )
+            if callback is None:
+                continue
+            body = callback.child_by_field_name("body")
+            if body is None:
+                continue
+            found = True
+            identity = blake2s(
+                parent + self.source[values[0].start_byte : values[0].end_byte],
+                digest_size=10,
+            ).digest()
+            if name[0] in {"describe", "suite"}:
+                pending.extend(
+                    (child, identity) for child in reversed(body.named_children)
+                )
+                continue
+            key = "test:" + identity.hex()
+            self.case_counts[key] = self.case_counts.get(key, 0) + 1
+            if self.case_counts[key] > 1:
+                key += f":{self.case_counts[key]}"
+            self.case_number += 1
+            self._visit_function_value(callback, key, True, self._lineno(registration))
+            self.graph.nodes[key]["label"] = f"test #{self.case_number}"
+        return found
+
     def _visit_top_level(self, node) -> None:
+        if self.in_test_file and self._test_cases(node):
+            return
         if node.type == "export_statement":
+            if self._collect_exports(node):
+                return
             inner = node.child_by_field_name("declaration")
             if inner is not None:
                 self._visit_top_level(inner)
@@ -469,6 +611,13 @@ class _Walker:
             return
         if name_node is not None and name_node.type == "identifier":
             name = self._text(name_node)
+            component = self._unwrap_component(value_node)
+            if component is not None and component.type in {
+                "function_expression",
+                "arrow_function",
+                "function",
+            }:
+                value_node = component
             if value_node.type in (
                 "arrow_function",
                 "function_expression",
@@ -771,28 +920,68 @@ class _Walker:
 
     # --- call queueing ---
 
+    def _collect_jsx(self, node, scope: str) -> None:
+        """Index JSX tags, including elements produced in inline map callbacks."""
+        stack = [node]
+        while stack:
+            element = stack.pop()
+            if element.type in _FUNCTION_BODY_NODES:
+                # A named nested declaration gets its own call and render scope.
+                if element.type not in {"arrow_function", "function_expression"} or (
+                    element.parent and element.parent.type == "variable_declarator"
+                ):
+                    continue
+            if element.type in {"jsx_self_closing_element", "jsx_opening_element"}:
+                name = element.child_by_field_name("name")
+                if name and name.type in {"identifier", "member_expression"}:
+                    parts = self._text(name).split(".")
+                    if len(parts) > 1 or parts[0][:1].isupper():
+                        info: dict[str, Any] = {
+                            "kind": "name",
+                            "name": parts[-1],
+                            "lineno": self._lineno(element),
+                        }
+                        if len(parts) > 1:
+                            info.update(
+                                kind="attribute", base=parts[0], parts=parts[1:]
+                            )
+                        self.pending_renders.append((scope, info))
+            stack.extend(reversed(element.named_children))
+
     def _collect_calls(self, body, scope: str) -> None:
+        if self.file_path.lower().endswith((".jsx", ".tsx", ".js", ".mjs")):
+            self._collect_jsx(body, scope)
         stack = [body]
+        receivers: dict[str, str] = {}
         while stack:
             n = stack.pop()
-            if n.type == "call_expression":
+            if n.type in _FUNCTION_BODY_NODES:
+                continue
+            if n.type in {"variable_declarator", "assignment_expression"}:
+                declaration = n.type == "variable_declarator"
+                target = n.child_by_field_name("name" if declaration else "left")
+                value = n.child_by_field_name("value" if declaration else "right")
+                if target is not None and target.type == "identifier":
+                    alias = self._text(target)
+                    receivers.pop(alias, None)
+                    if value is not None and value.type == "new_expression":
+                        ctor = value.child_by_field_name("constructor")
+                        if ctor is not None and ctor.type == "identifier":
+                            receivers[alias] = self._text(ctor)
+            if n.type in {"call_expression", "new_expression"}:
                 info = self._classify_call(n)
                 if info is not None:
                     info["lineno"] = self._lineno(n)
+                    if info.get("base") in receivers and len(info["parts"]) == 1:
+                        info["receiver_class"] = receivers[info["base"]]
                     self.pending_calls.append((scope, info))
-                # Continue into arguments — calls nest.
-                for c in n.children:
-                    stack.append(c)
-                continue
-            # Don't descend into another function/class body — handled by its
-            # own visitor with the right scope.
-            if n.type in _FUNCTION_BODY_NODES:
-                continue
-            for c in n.children:
-                stack.append(c)
+            # Visit siblings in source order so reassignment clears previous bindings.
+            stack.extend(reversed(n.named_children))
 
     def _classify_call(self, call_node) -> dict[str, Any] | None:
-        func = call_node.child_by_field_name("function")
+        func = call_node.child_by_field_name(
+            "constructor" if call_node.type == "new_expression" else "function"
+        )
         if func is None:
             return None
         if func.type == "identifier":
