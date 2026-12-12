@@ -193,6 +193,7 @@ def extract_snippet(
     language: str | None = None,
     start_line: int | None = None,
     end_line: int | None = None,
+    require_source: bool = False,
 ) -> tuple[str, int | None, int | None, str | None]:
     """
     Robustly extracts the source code of a function/class from *file_path*
@@ -224,6 +225,12 @@ def extract_snippet(
         raise HTTPException(status_code=403, detail="Access denied: unsafe file path")
 
     if not os.path.isfile(resolved):
+        if require_source:
+            # Never ask a paid model to reason from an expired upload.
+            raise HTTPException(
+                status_code=410,
+                detail="The source file has expired. Upload the project again before using AI.",
+            )
         return (
             f"# Source unavailable for {node_id}\n"
             "# The uploaded source file is no longer available. Please re-upload the project to view and explain this node with source code.",
@@ -240,6 +247,10 @@ def extract_snippet(
     normalized_language = _normalize_language(language, resolved)
     source, source_lines, read_error = _get_source_text(resolved, mtime)
     if read_error:
+        if require_source:
+            raise HTTPException(
+                status_code=422, detail="Cannot read the selected source file."
+            )
         if source is not None:
             return read_error, None, None, source
         return read_error, None, None, None

@@ -349,7 +349,7 @@ def upload_project(
                         )
                     buffer.write(chunk)
 
-            if safe_name.endswith(".zip"):
+            if safe_name.lower().endswith(".zip"):
                 with zipfile.ZipFile(file_path, "r") as zip_ref:
                     tmp_dir_real = os.path.realpath(tmp_dir)
                     members = zip_ref.infolist()
@@ -472,7 +472,20 @@ def upload_project(
                 (time.perf_counter() - _t_contains) * 1000, 2
             )
         _t0 = time.perf_counter() if profile_data is not None else 0.0
-        result = CodeAnalyzer().analyze_file(tmp_dir, _profile=profile_data)
+        # Strip a transport-only wrapper (folder picker or GitHub ZIP). This
+        # gives the same relative paths as a local snapshot of that directory.
+        roots = sorted(name for name in os.listdir(tmp_dir) if name != "__MACOSX")
+        analysis_root = tmp_dir
+        project_name = "Project"
+        if len(roots) == 1:
+            project_name = roots[0]
+            if os.path.isdir(os.path.join(tmp_dir, roots[0])):
+                analysis_root = os.path.join(tmp_dir, roots[0])
+        if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip"):
+            project_name = os.path.basename(
+                (files[0].filename or "").replace("\\", "/")
+            )[:-4]
+        result = CodeAnalyzer().analyze_file(analysis_root, _profile=profile_data)
         if profile_data is not None:
             profile_data["analyze_total_ms"] = round(
                 (time.perf_counter() - _t0) * 1000, 2
@@ -513,6 +526,7 @@ def upload_project(
         response_data = deps.exporter.export_to_react_flow(
             graph, _profile=profile_data, max_nodes=GRAPH_NODE_BUDGET
         )
+        response_data["name"] = project_name[:180] or "Project"
         if profile_data is not None:
             profile_data["export_total_ms"] = round(
                 (time.perf_counter() - _t1) * 1000, 2

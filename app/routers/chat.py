@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 def format_sse_event(data: str) -> str:
     """Encode *data* as a valid SSE event, preserving embedded newlines."""
-    lines = str(data).splitlines() or [""]
+    lines = str(data).replace("\r\n", "\n").replace("\r", "\n").split("\n")
     return "".join(f"data: {line}\n" for line in lines) + "\n"
 
 
@@ -30,6 +30,7 @@ def chat_with_node(request: Request, chat_request: ChatRequest):
         language=chat_request.language,
         start_line=chat_request.start_line,
         end_line=chat_request.end_line,
+        require_source=True,
     )
 
     history_dicts = [
@@ -65,6 +66,7 @@ def chat_stream(request: Request, chat_request: ChatRequest):
         language=chat_request.language,
         start_line=chat_request.start_line,
         end_line=chat_request.end_line,
+        require_source=True,
     )
     history_dicts = [
         {"role": m.role, "content": m.content} for m in chat_request.history

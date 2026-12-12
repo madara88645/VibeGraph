@@ -1,16 +1,17 @@
 """Shared dependencies and AI configuration helpers for the VibeGraph API."""
 
 import os
+from urllib.parse import urlsplit
 
 from analyst.analyzer import MAX_FILE_SIZE
 from fastapi import HTTPException, Request
 
 from analyst.exporter import GraphExporter
-from app.ai_models import CURATED_MODELS, DEFAULT_OPENROUTER_MODEL
+from app.ai_models import CURATED_MODELS, DEFAULT_OPENROUTER_MODEL, PROVIDERS
 from teacher.openrouter_teacher import OpenRouterTeacher
 
 
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_BASE_URL = PROVIDERS["openrouter"].endpoint
 DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 teacher = None
@@ -70,9 +71,36 @@ def get_public_upload_config() -> dict[str, int]:
     }
 
 
+def provider_catalog() -> list[dict[str, object]]:
+    result: list[dict[str, object]] = []
+    for key, profile in PROVIDERS.items():
+        models = (
+            get_allowed_models()
+            if key == "openrouter"
+            else list(profile.configured_models())
+        )
+        if not models:
+            continue
+        server_access = key == "ollama" or (
+            key == "openrouter" and is_server_fallback_enabled()
+        )
+        result.append(
+            {
+                "id": key,
+                "name": profile.name,
+                "host": urlsplit(profile.endpoint).hostname,
+                "defaultModel": models[0],
+                "allowedModels": models,
+                "requiresUserKey": not server_access,
+            }
+        )
+    return result
+
+
 def get_public_ai_config() -> dict[str, object]:
     return {
         "provider": "openrouter",
+        "providers": provider_catalog(),
         "defaultModel": get_default_model(),
         "allowedModels": get_allowed_models(),
         "requiresUserKey": not is_server_fallback_enabled(),
@@ -112,10 +140,45 @@ def get_teacher_for_request(
     if teacher is not None:
         return teacher
 
+    provider_id = (
+        request.headers.get("X-VibeGraph-Provider", "openrouter").strip().lower()
+    )
+    profile = PROVIDERS.get(provider_id)
+    if profile is None or not profile.configured_models():
+        raise HTTPException(status_code=400, detail="Provider is not enabled.")
+    if provider_id == "openrouter":
+        key = resolve_openrouter_api_key(request)
+        model = resolve_model_name(requested_model)
+    else:
+        allowed = profile.configured_models()
+        model = (requested_model or "").strip() or allowed[0]
+        if model not in allowed:
+            raise HTTPException(
+                status_code=400, detail="Unsupported model for this provider."
+            )
+        token = _get_bearer_token(request)
+        if provider_id == "ollama":
+            if token:
+                raise HTTPException(
+                    status_code=400, detail="Do not send a key to Ollama."
+                )
+            key = "ollama"
+        elif not token:
+            # A deployment's OpenRouter key must never leave its own provider.
+            raise HTTPException(
+                status_code=401, detail=f"{profile.name} API key required."
+            )
+        else:
+            key = token
+
     return OpenRouterTeacher(
-        api_key=resolve_openrouter_api_key(request),
-        model_name=resolve_model_name(requested_model),
-        base_url=OPENROUTER_BASE_URL,
+        api_key=key,
+        model_name=model,
+        base_url=profile.endpoint,
+        provider_id=provider_id,
+        answer_language="tr"
+        if request.headers.get("Accept-Language", "").lower().startswith("tr")
+        else "en",
         http_referer=os.getenv(
             "OPENROUTER_HTTP_REFERER", "https://vibegraph.vercel.app"
         ),

@@ -13,8 +13,6 @@ from openai import (
     APITimeoutError,
     OpenAI,
     RateLimitError,
-    AuthenticationError,
-    BadRequestError,
     APIStatusError,
 )
 from tenacity import (
@@ -23,9 +21,11 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
 )
-from app.ai_models import DEFAULT_OPENROUTER_MODEL
+from app.ai_models import DEFAULT_OPENROUTER_MODEL, PROVIDERS
+from teacher.transport import output_text, provider_error, request_model, tokens
 from teacher.contract import (
     TeacherReferences,
+    display_path,
     build_chat_user_prompt,
     build_contract_system_prompt,
     build_explain_user_prompt,
@@ -41,8 +41,8 @@ from teacher.contract import (
 
 load_dotenv()
 
-_openrouter_retry = retry(
-    stop=stop_after_attempt(3),
+_provider_retry = retry(
+    stop=stop_after_attempt(2),
     wait=wait_exponential(multiplier=1, min=1, max=10),
     retry=retry_if_exception_type(
         (APIConnectionError, APITimeoutError, RateLimitError)
@@ -51,7 +51,7 @@ _openrouter_retry = retry(
 )
 
 _TONE_MAP = {
-    "beginner": "Explain like I'm 5 years old. Use very simple metaphors.",
+    "beginner": "Explain to a newcomer. Define unfamiliar terms and show one small example.",
     "intermediate": "Explain to a junior developer. Balance clarity and technical terms.",
     "advanced": "Explain to a senior engineer. Focus on performance, memory, and advanced patterns.",
 }
@@ -136,6 +136,8 @@ class NarrateStepContext:
 
 
 class OpenRouterTeacher:
+    """Shared teacher. Keep the historic class name for API and CLI clients."""
+
     def __init__(
         self,
         api_key: str | None = None,
@@ -145,8 +147,15 @@ class OpenRouterTeacher:
         timeout_seconds: int | None = None,
         http_referer: str | None = None,
         app_title: str | None = None,
+        provider_id: str = "openrouter",
+        answer_language: str = "en",
     ):
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
+        self.provider_id = provider_id
+        self.answer_language = answer_language
+        self.provider_name = PROVIDERS[provider_id].name
+        self.api_key = api_key
+        if provider_id == "openrouter" and base_url == PROVIDERS["openrouter"].endpoint:
+            self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
         self.model_name = (
             model_name or os.getenv("OPENROUTER_DEFAULT_MODEL") or ""
         ).strip() or DEFAULT_OPENROUTER_MODEL
@@ -171,9 +180,12 @@ class OpenRouterTeacher:
                 base_url=self.base_url,
                 timeout=self.timeout_seconds,
                 default_headers=self._default_headers(),
+                max_retries=0,  # One retry layer, never retry a partial stream.
             )
 
     def _default_headers(self) -> dict[str, str]:
+        if self.provider_id != "openrouter":
+            return {}
         headers: dict[str, str] = {}
         if self.http_referer:
             headers["HTTP-Referer"] = self.http_referer
@@ -181,13 +193,22 @@ class OpenRouterTeacher:
             headers["X-Title"] = self.app_title
         return headers
 
-    @_openrouter_retry
-    def _call_openrouter(self, **kwargs):
-        return self.client.chat.completions.create(**kwargs)
+    @_provider_retry
+    def _complete(self, **kwargs):
+        response = request_model(
+            self.client, self.provider_id, self.answer_language, **kwargs
+        )
+        return output_text(response, self.provider_id)
 
-    @_openrouter_retry
-    def _call_openrouter_stream(self, **kwargs):
-        return self.client.chat.completions.create(stream=True, **kwargs)
+    def check_connection(self) -> bool:
+        """Read the provider catalog. No code, conversation or generation."""
+        if not self.client:
+            raise ValueError("Missing client")
+        page = self.client.models.list()
+        return any(
+            model.id in {self.model_name, f"models/{self.model_name}"}
+            for model in page.data
+        )
 
     def explain_code(
         self,
@@ -207,15 +228,6 @@ class OpenRouterTeacher:
                 "key_takeaway": "Add a valid key in AI Settings.",
             }
 
-        cache_key = hashlib.sha256(
-            f"{code_snippet}|{level}|{context}|{self.model_name}".encode()
-        ).hexdigest()
-        with self._cache_lock:
-            cached = self._explain_cache.get(cache_key)
-            if cached is not None:
-                self._explain_cache.move_to_end(cache_key)
-                return cached
-
         tone = _TONE_MAP.get(level, _TONE_MAP["intermediate"])
         refs = TeacherReferences(
             node_id=node_id,
@@ -231,8 +243,17 @@ class OpenRouterTeacher:
             references=refs,
         )
 
+        cache_key = hashlib.sha256(
+            f"{self.model_name}|{user_prompt}".encode()
+        ).hexdigest()
+        with self._cache_lock:
+            cached = self._explain_cache.get(cache_key)
+            if cached is not None:
+                self._explain_cache.move_to_end(cache_key)
+                return cached
+
         try:
-            completion = self._call_openrouter(
+            raw = self._complete(
                 model=self.model_name,
                 messages=[
                     {
@@ -252,7 +273,6 @@ class OpenRouterTeacher:
                 stream=False,
                 response_format={"type": "json_object"},
             )
-            raw = completion.choices[0].message.content
             parsed = _try_parse_json(raw)
             result = (
                 normalize_explain_payload(parsed, refs)
@@ -265,74 +285,24 @@ class OpenRouterTeacher:
                 if len(self._explain_cache) > _MAX_CACHE_SIZE:
                     self._explain_cache.popitem(last=False)
             return result
-        except AuthenticationError as exc:
-            logging.error("OpenRouter Authentication Error", exc_info=True)
-            return {
-                "analogy": "Invalid API Key",
-                "technical": f"Your OpenRouter API key is invalid or expired. Details: {exc.message}",
-                "key_takeaway": "Please verify and update your API key in AI Settings.",
-                "is_error": True,
-            }
-        except RateLimitError as exc:
-            logging.error("OpenRouter Rate Limit Error", exc_info=True)
-            return {
-                "analogy": "Rate Limit Exceeded",
-                "technical": f"OpenRouter rate limit reached or insufficient credits. Details: {exc.message}",
-                "key_takeaway": "Please check your OpenRouter account balance or rate limits.",
-                "is_error": True,
-            }
-        except BadRequestError as exc:
-            logging.error("OpenRouter Bad Request Error", exc_info=True)
-            return {
-                "analogy": "Bad Request",
-                "technical": f"OpenRouter returned a Bad Request. Details: {exc.message}",
-                "key_takeaway": f"Please verify that the model '{self.model_name}' is supported on OpenRouter.",
-                "is_error": True,
-            }
-        except APIStatusError as exc:
-            logging.error("OpenRouter API Status Error", exc_info=True)
-            return {
-                "analogy": f"API Error (HTTP {exc.status_code})",
-                "technical": f"OpenRouter API returned an error status. Details: {exc.message}",
-                "key_takeaway": "Please check the OpenRouter status page or try a different model.",
-                "is_error": True,
-            }
-        except APIConnectionError as exc:
-            logging.error("OpenRouter Connection Error", exc_info=True)
-            return {
-                "analogy": "Connection Failed",
-                "technical": f"Could not connect to OpenRouter. Details: {exc.message}",
-                "key_takeaway": "Please check your internet connection or proxy settings.",
-                "is_error": True,
-            }
-        except APITimeoutError:
-            logging.error("OpenRouter API timeout", exc_info=True)
-            return {
-                "analogy": "Connection Timeout",
-                "technical": "The request to OpenRouter timed out.",
-                "key_takeaway": "Please try again later.",
-                "is_error": True,
-            }
-        except ValueError as exc:
-            logging.error("Error parsing explain_code JSON: %s", exc, exc_info=True)
-            raw_text = str(exc)
+        except ValueError:
             return {
                 "analogy": "AI Formatting Error",
-                "technical": (
-                    "The AI did not return a valid JSON object. "
-                    "This usually happens when the model is overloaded, rate-limited, "
-                    "or returned an error message in plain text.\n\n"
-                    f"**Raw AI Response:**\n```\n{raw_text}\n```"
-                ),
-                "key_takeaway": "AI output format mismatch. Check raw response below.",
+                "technical": "The model did not return a valid structured answer.",
+                "key_takeaway": "Try a smaller selection or another model.",
                 "is_error": True,
             }
         except Exception as exc:
-            logging.error("Error during explain_code: %s", exc, exc_info=True)
+            status, message = provider_error(self.provider_id, exc)
+            if not isinstance(exc, (APIConnectionError, APIStatusError)):
+                message = "An unexpected error occurred."
             return {
-                "analogy": "Connection Error",
-                "technical": "An unexpected error occurred.",
-                "key_takeaway": "Check OpenRouter status.",
+                "analogy": "Invalid API Key" if status == 401 else "Connection Error",
+                "technical": message,
+                "key_takeaway": "Check your model and API key in AI Settings."
+                if status in (400, 401)
+                else "Try again in a moment.",
+                "is_error": True,
             }
 
     def chat(
@@ -371,7 +341,7 @@ class OpenRouterTeacher:
         messages.append({"role": "user", "content": user_msg})
 
         try:
-            completion = self._call_openrouter(
+            raw = self._complete(
                 model=self.model_name,
                 messages=messages,
                 temperature=0.5,
@@ -380,28 +350,9 @@ class OpenRouterTeacher:
                 stream=False,
                 response_format={"type": "json_object"},
             )
-            return normalize_chat_text(completion.choices[0].message.content, refs)
-        except AuthenticationError:
-            logging.error("OpenRouter Authentication Error during chat", exc_info=True)
-            return "OpenRouter API error: Your API key is invalid or expired. Please check your key in AI Settings."
-        except RateLimitError:
-            logging.error("OpenRouter Rate Limit Error during chat", exc_info=True)
-            return "OpenRouter API error: Rate limit reached or insufficient balance. Please check your account limits and balance."
-        except BadRequestError:
-            logging.error("OpenRouter Bad Request Error during chat", exc_info=True)
-            return f"OpenRouter API error: Bad request. Please verify that the model '{self.model_name}' is supported on OpenRouter."
-        except APIStatusError as exc:
-            logging.error("OpenRouter API Status Error during chat", exc_info=True)
-            return f"OpenRouter API error (HTTP {exc.status_code}): {exc.message}"
-        except APIConnectionError:
-            logging.error("OpenRouter Connection Error during chat", exc_info=True)
-            return "OpenRouter API error: Could not connect to server. Please check your internet connection or proxy settings."
-        except APITimeoutError:
-            logging.error("OpenRouter API timeout", exc_info=True)
-            return "OpenRouter API timeout. Please try again."
+            return normalize_chat_text(raw, refs)
         except Exception as exc:
-            logging.error("Error during chat: %s", exc, exc_info=True)
-            return "OpenRouter API error: An unexpected error occurred."
+            return provider_error(self.provider_id, exc)[1]
 
     def stream_chat(
         self,
@@ -415,17 +366,52 @@ class OpenRouterTeacher:
         callees: list[str] | None = None,
         neighbors: list[str] | None = None,
     ):
-        yield self.chat(
-            code_snippet=code_snippet,
-            question=question,
-            history=history,
-            project_context=project_context,
+        if not self.client:
+            yield "API key missing. Add one in AI Settings."
+            return
+        refs = TeacherReferences(
             node_id=node_id,
             file_path=file_path,
-            callers=callers,
-            callees=callees,
-            neighbors=neighbors,
+            callers=callers or [],
+            callees=callees or [],
+            neighbors=neighbors or [],
         )
+        context = {
+            "selection": refs.render(),
+            "code": code_snippet[:16000],
+            "project": project_context[:4000],
+            "question": question,
+        }
+        system = build_contract_system_prompt("chat-stream") + (
+            " Answer the user's question directly in concise Markdown. "
+            "Cite a concrete symbol or call site as evidence. For proposed edits, "
+            "identify an affected caller and one test when the evidence supports it. "
+            "Never claim to have run code or tests. Do not wrap the answer in JSON."
+        )
+        messages = [
+            {"role": "system", "content": system},
+            *(history or [])[-8:],
+            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+        ]
+        started = False
+        try:
+            stream = request_model(
+                self.client,
+                self.provider_id,
+                self.answer_language,
+                model=self.model_name,
+                messages=messages,
+                stream=True,
+                max_tokens=1200,
+            )
+            for text in tokens(stream, self.provider_id):
+                started = True
+                yield text
+            if not started:
+                yield "No text returned. Try another model or shorten the question."
+        except Exception as exc:
+            message = provider_error(self.provider_id, exc)[1]
+            yield ("\n\nResponse interrupted. " if started else "") + message
 
     def narrate_step(self, context: NarrateStepContext) -> dict:
         if not self.client:
@@ -471,7 +457,7 @@ class OpenRouterTeacher:
         )
 
         try:
-            completion = self._call_openrouter(
+            raw = self._complete(
                 model=self.model_name,
                 messages=[
                     {"role": "system", "content": system_msg},
@@ -483,7 +469,6 @@ class OpenRouterTeacher:
                 stream=False,
                 response_format={"type": "json_object"},
             )
-            raw = completion.choices[0].message.content
             parsed = _try_parse_json(raw)
             result = (
                 normalize_ghost_payload(parsed, refs)
@@ -501,14 +486,14 @@ class OpenRouterTeacher:
                     self._explain_cache.popitem(last=False)
             return result
         except APITimeoutError:
-            logging.error("OpenRouter timeout during ghost narration", exc_info=True)
+            logging.warning("Timeout during ghost narration")
             return {
                 "narration": "Narration timed out.",
                 "relationship": "",
                 "importance": "low",
             }
         except Exception as exc:
-            logging.error("Error during narrate_step: %s", exc, exc_info=True)
+            provider_error(self.provider_id, exc)
             return {"narration": "", "relationship": "", "importance": "low"}
 
     def refine_learning_path(
@@ -524,7 +509,9 @@ class OpenRouterTeacher:
         # 8-step window without affecting refinement quality.
         slim_steps = [
             {
-                key: step[key]
+                key: display_path(step[key])
+                if key == "file_path" and step[key]
+                else step[key]
                 for key in ("node_id", "node_name", "file_path", "reason")
                 if key in step
             }
@@ -538,7 +525,7 @@ class OpenRouterTeacher:
         )
 
         try:
-            completion = self._call_openrouter(
+            raw = self._complete(
                 model=self.model_name,
                 messages=[
                     {"role": "system", "content": system_msg},
@@ -550,7 +537,6 @@ class OpenRouterTeacher:
                 stream=False,
                 response_format={"type": "json_object"},
             )
-            raw = completion.choices[0].message.content
             parsed = _try_parse_json(raw)
             steps = parsed.get("steps") if isinstance(parsed, dict) else []
             return normalize_learning_steps(
@@ -559,7 +545,7 @@ class OpenRouterTeacher:
                 include_step_numbers=False,
             )
         except Exception as exc:
-            logging.error("Error during refine_learning_path: %s", exc, exc_info=True)
+            provider_error(self.provider_id, exc)
             return []
 
     def suggest_learning_path(
@@ -588,7 +574,7 @@ class OpenRouterTeacher:
         )
 
         try:
-            completion = self._call_openrouter(
+            raw = self._complete(
                 model=self.model_name,
                 messages=[
                     {"role": "system", "content": system_msg},
@@ -600,7 +586,6 @@ class OpenRouterTeacher:
                 stream=False,
                 response_format={"type": "json_object"},
             )
-            raw = completion.choices[0].message.content
             parsed = _try_parse_json(raw)
             if not isinstance(parsed, dict) or "steps" not in parsed:
                 raise ValueError(raw)
@@ -612,73 +597,7 @@ class OpenRouterTeacher:
             if normalized:
                 return normalized
             raise ValueError(raw)
-        except AuthenticationError:
-            logging.error(
-                "OpenRouter Authentication Error in suggest_learning_path",
-                exc_info=True,
-            )
-            return [
-                {
-                    "step": 1,
-                    "node_id": "auth_error",
-                    "reason": "OpenRouter API key is invalid or expired. Please check your key in AI Settings.",
-                }
-            ]
-        except RateLimitError:
-            logging.error(
-                "OpenRouter Rate Limit Error in suggest_learning_path", exc_info=True
-            )
-            return [
-                {
-                    "step": 1,
-                    "node_id": "rate_limit_error",
-                    "reason": "OpenRouter rate limit reached or insufficient balance. Please check your account limits and balance.",
-                }
-            ]
-        except BadRequestError:
-            logging.error(
-                "OpenRouter Bad Request Error in suggest_learning_path", exc_info=True
-            )
-            return [
-                {
-                    "step": 1,
-                    "node_id": "bad_request_error",
-                    "reason": f"OpenRouter returned a Bad Request. Please verify that the model '{self.model_name}' is supported.",
-                }
-            ]
-        except APIStatusError as exc:
-            logging.error(
-                "OpenRouter API Status Error in suggest_learning_path", exc_info=True
-            )
-            return [
-                {
-                    "step": 1,
-                    "node_id": f"api_status_{exc.status_code}",
-                    "reason": f"OpenRouter API error (HTTP {exc.status_code}): {exc.message}",
-                }
-            ]
-        except APIConnectionError:
-            logging.error(
-                "OpenRouter Connection Error in suggest_learning_path", exc_info=True
-            )
-            return [
-                {
-                    "step": 1,
-                    "node_id": "connection_error",
-                    "reason": "Could not connect to OpenRouter. Please check your internet connection or proxy settings.",
-                }
-            ]
-        except APITimeoutError:
-            logging.error("OpenRouter API timeout", exc_info=True)
-            return [
-                {
-                    "step": 1,
-                    "node_id": "timeout",
-                    "reason": "The request to OpenRouter timed out. Please try again.",
-                }
-            ]
-        except ValueError as exc:
-            logging.error("Error parsing learning_path JSON: %s", exc, exc_info=True)
+        except ValueError:
             return [
                 {
                     "step": 1,
@@ -687,11 +606,13 @@ class OpenRouterTeacher:
                 }
             ]
         except Exception as exc:
-            logging.error("Error during suggest_learning_path: %s", exc, exc_info=True)
-            return [
-                {
-                    "step": 1,
-                    "node_id": "error",
-                    "reason": "An unexpected error occurred.",
-                }
-            ]
+            status, message = provider_error(self.provider_id, exc)
+            code = {
+                401: "auth_error",
+                429: "rate_limit_error",
+                400: "bad_request_error",
+                504: "timeout",
+            }.get(status, "connection_error")
+            if not isinstance(exc, (APIConnectionError, APIStatusError)):
+                code, message = "error", "An unexpected error occurred."
+            return [{"step": 1, "node_id": code, "reason": message}]

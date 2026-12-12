@@ -31,8 +31,9 @@ def suggest_learning_path(request: Request, path_request: LearningPathRequest):
 
         has_ai_key = bool(request.headers.get("Authorization", "").strip()) or (
             deps.is_server_fallback_enabled()
+            or request.headers.get("X-VibeGraph-Provider") == "ollama"
         )
-        if has_ai_key and steps:
+        if path_request.refine and has_ai_key and steps:
             teacher = deps.get_teacher_for_request(request, path_request.model)
 
             def refine(window: list[dict[str, Any]]) -> list[dict[str, Any]]:
