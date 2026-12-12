@@ -82,7 +82,7 @@ Türkçe
 
 
 @lru_cache(maxsize=1)
-def starter() -> dict[str, str]:
+def starter() -> dict[str, str | list[str]]:
     files = {
         **EXERCISES["checkout"].files,
         "store/__init__.py": "",
@@ -101,5 +101,6 @@ def starter() -> dict[str, str]:
             archive.writestr(member, raw, compress_type=ZIP_DEFLATED)
     return {
         "revision": "checkout-" + digest.hexdigest()[:12],
+        "testNames": ["retail_before", "retail_at", "retail_after", "business_control"],
         "zip": base64.b64encode(buffer.getvalue()).decode("ascii"),
     }

@@ -33,6 +33,7 @@ from app.routers import (
     ghost,
     health,
     languages,
+    lab,
     learning,
     upload,
 )
@@ -267,6 +268,7 @@ def create_app(*, local_graph: dict | None = None) -> FastAPI:
     # Register routers
     application.include_router(health.router)
     application.include_router(ai.router)
+    application.include_router(lab.router)
     application.include_router(explain.router)
     application.include_router(chat.router)
     application.include_router(learning.router)

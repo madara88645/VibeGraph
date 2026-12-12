@@ -38,3 +38,11 @@ docs/screenshots/_video/
 docs/screenshots/_video_hd/
 docs/screenshots/demo*.gif
 docs/screenshots/demo*.mp4
+
+# Keep local model weights and personal Agent Lab downloads out of releases.
+*.gguf
+vibegraph-private-study*.json
+vibegraph-progress*.json
+vibegraph-lab*.json
+vibegraph-lab*.md
+checkout-lab*.zip

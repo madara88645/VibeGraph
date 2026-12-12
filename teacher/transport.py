@@ -39,6 +39,24 @@ def provider_error(provider: str, exc: Exception) -> tuple[int, str]:
     return 502, f"{name} API error: An unexpected error occurred."
 
 
+def supports_json_object(provider: str) -> bool:
+    """Whether this adapter forwards the provider's JSON object option."""
+    if PROVIDERS[provider].protocol == "responses":
+        return provider == "openai"
+    return provider not in {"anthropic", "together"}
+
+
+def output_budget(provider: str, requested: int) -> int:
+    """Match the tokens requested on the wire, including headroom for reasoning."""
+    if PROVIDERS[provider].protocol == "responses" or provider in {
+        "deepseek",
+        "gemini",
+        "together",
+    }:
+        return max(1024, requested * 2)
+    return requested
+
+
 def request_model(client: Any, provider: str, language: str, **options: Any) -> Any:
     """Use Responses for native Responses providers and Chat Completions elsewhere."""
     messages = [dict(m) for m in options.pop("messages")]
@@ -53,18 +71,18 @@ def request_model(client: Any, provider: str, language: str, **options: Any) -> 
             "input": messages,
             "stream": options.get("stream", False),
             "store": False,
-            "max_output_tokens": max(1024, options["max_tokens"] * 2),
+            "max_output_tokens": output_budget(provider, options["max_tokens"]),
         }
-        if provider == "openai" and options.get("response_format"):
+        if supports_json_object(provider) and options.get("response_format"):
             request["text"] = {"format": options["response_format"]}
         return client.responses.create(**request)
-    if provider in {"anthropic", "together"}:
+    if not supports_json_object(provider):
         # Anthropic rejects json_object and restricts sampling knobs for
         # newer models. Retain the JSON contract in the prompt and parser.
         for key in ("response_format", "temperature", "top_p"):
             options.pop(key, None)
-    if provider in {"deepseek", "gemini", "together"}:
-        options["max_tokens"] = max(1024, options["max_tokens"] * 2)
+    if "max_tokens" in options:
+        options["max_tokens"] = output_budget(provider, options["max_tokens"])
     return client.chat.completions.create(messages=messages, **options)
 
 
