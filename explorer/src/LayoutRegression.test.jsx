@@ -13,6 +13,7 @@ const { graphDataState, mockOnResetSimulation, mockSetIsPlaying } = vi.hoisted((
   const graphDataState = {
     allNodes: [{ id: 'node-1', data: { label: 'node-1', file: 'main.py', type: 'function' } }],
     allNodesMap: new Map([['node-1', { id: 'node-1', data: { label: 'node-1', file: 'main.py', type: 'function' } }]]),
+    visible: {nodes:[], pages:1},
     allEdges: [],
     selectedFile: 'main.py',
     setSelectedFile: vi.fn(),
@@ -156,7 +157,7 @@ describe('Layout Regression Test for Issue #435', () => {
 
     // Wait for the app to load and ensure main components are present
     await waitFor(() => {
-      expect(screen.getByText('VibeGraph Explorer')).toBeInTheDocument();
+      expect(screen.getByText('VibeGraph')).toBeInTheDocument();
     });
 
     // 1. Select a node in the graph
@@ -164,6 +165,7 @@ describe('Layout Regression Test for Issue #435', () => {
     await user.click(nodeBtn);
 
     // Wait for explanation panel to open
+    await user.click(screen.getByRole("button", { name: "Ask AI" }));
     await waitFor(() => {
       expect(screen.getByLabelText('Close Explanation Panel (Press Esc)')).toBeInTheDocument();
     });

@@ -55,7 +55,7 @@ describe('GraphViewer', () => {
   });
 
   it('renders the ReactFlow canvas', () => {
-    renderViewer();
+    renderViewer({nodes:[graphNode]});
     expect(screen.getByTestId('react-flow')).toBeInTheDocument();
   });
 
@@ -63,12 +63,12 @@ describe('GraphViewer', () => {
     const onRequestUpload = vi.fn();
     renderViewer({ onRequestUpload });
 
-    expect(screen.getByText('Understand any codebase in minutes')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: /follow a change/i})).toBeInTheDocument();
     expect(screen.getByText('Upload your project')).toBeInTheDocument();
     // Feature cards
-    expect(screen.getByText('AI Explanations')).toBeInTheDocument();
-    expect(screen.getByText('Ghost Runner')).toBeInTheDocument();
-    expect(screen.getByText('Code Chat')).toBeInTheDocument();
+    expect(screen.getByText('Trace a request')).toBeInTheDocument();
+    expect(screen.getByText('Check the impact')).toBeInTheDocument();
+    expect(screen.getByText('Prepare AI context')).toBeInTheDocument();
   });
 
   it('calls onRequestUpload when the empty state CTA is clicked', async () => {
@@ -83,7 +83,7 @@ describe('GraphViewer', () => {
   it('offers a zero-setup live demo CTA in the empty state', () => {
     renderViewer({ onLoadDemo: vi.fn() });
 
-    expect(screen.getByRole('button', { name: /see a live demo/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /explore demo/i })).toBeInTheDocument();
   });
 
   it('calls onLoadDemo when the live demo CTA is clicked', async () => {
@@ -91,7 +91,7 @@ describe('GraphViewer', () => {
     const onLoadDemo = vi.fn();
     renderViewer({ onLoadDemo });
 
-    await user.click(screen.getByRole('button', { name: /see a live demo/i }));
+    await user.click(screen.getByRole('button', { name: /explore demo/i }));
     expect(onLoadDemo).toHaveBeenCalledTimes(1);
   });
 

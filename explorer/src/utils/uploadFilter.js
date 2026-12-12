@@ -8,6 +8,16 @@ const ANALYZER_IGNORED_DIRS = new Set([
   'env',
   '.venv',
   '__pycache__',
+  'dist',
+  'dist-offline',
+  '.ruff_cache',
+  '.next',
+  '.nuxt',
+  '.tox',
+  '.cache',
+  '.mypy_cache',
+  '.pytest_cache',
+  '.turbo',
 ]);
 
 // normalize_uploaded_filename (app/utils/security.py) rejects the whole upload
@@ -60,4 +70,12 @@ export function shouldSkipUploadPath(relativePath) {
  */
 export function shouldSkipUploadDirectory(relativePath) {
   return hasSkippedDirectory(splitUploadPath(relativePath));
+}
+
+// A ZIP is an explicit archive upload. A folder selection, in contrast,
+// only needs the source files understood by the analyzer.
+export const SOURCE_EXTENSIONS = ['.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx'];
+export function isUploadSource(relativePath) {
+  const path = String(relativePath ?? '').toLowerCase();
+  return !shouldSkipUploadPath(relativePath) && SOURCE_EXTENSIONS.some((ext) => path.endsWith(ext));
 }

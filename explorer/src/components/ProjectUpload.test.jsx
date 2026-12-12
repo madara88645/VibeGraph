@@ -69,7 +69,7 @@ describe('ProjectUpload', () => {
 
     it('renders the upload button', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
-        expect(screen.getByRole('button', { name: /upload new project/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /upload project/i })).toBeInTheDocument();
         expect(screen.getByText(/Upload Project/)).toBeInTheDocument();
     });
 
@@ -80,7 +80,7 @@ describe('ProjectUpload', () => {
         expect(screen.queryByText('Upload your project')).not.toBeInTheDocument();
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         // Modal should now be visible
@@ -93,7 +93,7 @@ describe('ProjectUpload', () => {
 
         // Open modal
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
         expect(screen.getByText('Upload your project')).toBeInTheDocument();
 
@@ -108,7 +108,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
         expect(screen.getByText('Upload your project')).toBeInTheDocument();
 
@@ -123,7 +123,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
         expect(screen.getByText('Upload your project')).toBeInTheDocument();
 
@@ -141,7 +141,7 @@ describe('ProjectUpload', () => {
 
         // Open modal
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         // Simulate file input change
@@ -173,7 +173,7 @@ describe('ProjectUpload', () => {
 
         // Open modal
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -192,7 +192,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -223,7 +223,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={onUploadSuccess} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const makeFile = (relativePath, size) => {
@@ -249,11 +249,10 @@ describe('ProjectUpload', () => {
         const body = globalThis.fetch.mock.calls[0][1].body;
         expect(body.getAll('files').map((file) => file.name)).toEqual([
             'myproj/src/app.py',
-            'myproj/.gitignore',
         ]);
         expect(onUploadSuccess).toHaveBeenCalledWith(mockResult);
         expect(showToast).toHaveBeenCalledWith(
-            "Skipped 3 files (.git, node_modules, .env and similar) — they aren't analyzed.",
+            "Skipped 4 files (.git, node_modules, .env and similar) — they aren't analyzed.",
             'info'
         );
         expect(showToast).toHaveBeenCalledWith('Project analyzed successfully!', 'success');
@@ -263,7 +262,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const file = new File(['content'], 'index.js', { type: 'text/plain' });
@@ -296,7 +295,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -320,7 +319,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -350,7 +349,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={onUploadSuccess} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -381,10 +380,10 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={onUploadSuccess} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         const file = new File(['content'], 'main.py', { type: 'text/plain' });
 
         await act(async () => {
@@ -408,7 +407,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -440,10 +439,10 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={onUploadSuccess} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         const file = new File(['zip content'], 'project.zip', { type: 'application/zip' });
 
         const mockEntry = {
@@ -472,10 +471,10 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         const file = new File(['zip content'], 'project.zip', { type: 'application/zip' });
         Object.defineProperty(file, 'size', { value: 25 * 1024 * 1024 + 1 });
 
@@ -517,7 +516,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={onUploadSuccess} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const nodeModules = makeDirectoryEntry('/myproj/node_modules', [
@@ -530,7 +529,7 @@ describe('ProjectUpload', () => {
             makeFileEntry('/myproj/.env'),
         ]);
 
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         await act(async () => {
             fireFolderDrop(uploadZone, root);
         });
@@ -554,14 +553,14 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const root = makeDirectoryEntry('/myproj', [
             makeDirectoryEntry('/myproj/node_modules', [makeFileEntry('/myproj/node_modules/x/index.js')]),
         ]);
 
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         await act(async () => {
             fireFolderDrop(uploadZone, root);
         });
@@ -579,14 +578,14 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const root = makeDirectoryEntry('/myproj', [], {
             readError: new DOMException('Folder went away', 'NotFoundError'),
         });
 
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         await act(async () => {
             fireFolderDrop(uploadZone, root);
         });
@@ -600,29 +599,27 @@ describe('ProjectUpload', () => {
         consoleSpy.mockRestore();
     });
 
-    it('still rejects a drop of loose non-zip files', async () => {
+    it('accepts a loose source file and excludes unrelated files', async () => {
+        globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({nodes:[{id:'main'}], edges:[]}) });
         renderWithToast(<ProjectUpload onUploadSuccess={vi.fn()} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const entry = makeFileEntry('/main.py');
-        const uploadZone = screen.getByRole('button', { name: /select a project folder/i });
+        const uploadZone = screen.getByRole('button', { name: /drop a folder|drop to upload/i });
         await act(async () => {
             fireEvent.drop(uploadZone, {
                 dataTransfer: {
                     items: [{ kind: 'file', webkitGetAsEntry: () => entry }],
-                    files: [new File(['content'], 'main.py', { type: 'text/plain' })],
+                    files: [new File(['content'], 'main.py'), new File(['private'], 'notes.txt')],
                 },
             });
         });
 
-        expect(globalThis.fetch).not.toHaveBeenCalled();
-        expect(showToast).toHaveBeenCalledWith(
-            'Please drop a project folder or a .zip file, not individual files.',
-            'error'
-        );
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        expect(globalThis.fetch.mock.calls[0][1].body.getAll('files').map(f => f.name)).toEqual(['main.py']);
     });
 
     it('shows an info toast when upload succeeds with warnings', async () => {
@@ -642,7 +639,7 @@ describe('ProjectUpload', () => {
         renderWithToast(<ProjectUpload onUploadSuccess={onUploadSuccess} />, { showToast });
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const fileInput = document.querySelector('input[type="file"]');
@@ -669,7 +666,7 @@ describe('ProjectUpload', () => {
         );
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const demoBtn = screen.getByRole('button', { name: /try with a demo project/i });
@@ -710,7 +707,7 @@ describe('ProjectUpload', () => {
         );
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /upload new project/i }));
+            fireEvent.click(screen.getByRole('button', { name: /upload project/i }));
         });
 
         const demoBtn = screen.getByRole('button', { name: /loading demo/i });

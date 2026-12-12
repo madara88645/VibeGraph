@@ -1,8 +1,11 @@
+import { useLocale } from '../i18n/locale';
 import React, { memo, useEffect } from 'react';
 
+import { NodeTypeIcon } from './icons';
 import { getShortName } from '../utils/stringUtils';
 
 const GhostChoices = ({ availableNextNodes, onChoose, isPlaying, mode }) => {
+    const {t}=useLocale();
     useEffect(() => {
         if (mode !== 'explore' || !isPlaying || !availableNextNodes || availableNextNodes.length === 0) return;
 
@@ -24,11 +27,11 @@ const GhostChoices = ({ availableNextNodes, onChoose, isPlaying, mode }) => {
     }
 
     return (
-        <div className="ghost-choices" role="navigation" aria-label="Ghost runner next node choices">
-            <div className="ghost-choices-title">Where should the ghost go next?</div>
+        <div className="ghost-choices" role="navigation" aria-label={t('Ghost runner next node choices','Sonraki adım seçenekleri')}>
+            <div className="ghost-choices-title">{t('Where should the ghost go next?','Hangi çağrıyı izleyelim?')}</div>
             {availableNextNodes.map((node, index) => {
-                const baseTitleText = `Go to ${node.data?.label || node.id}${node.data?.file ? ` (${getShortName(node.data.file)})` : ''}`;
-                const titleText = index < 9 ? `${baseTitleText} (Press ${index + 1})` : baseTitleText;
+                const baseTitleText = `${t('Go to ','Git · ')}${node.data?.label || node.id}${node.data?.file ? ` (${getShortName(node.data.file)})` : ''}`;
+                const titleText = index < 9 ? `${baseTitleText} (${t('Press ','Tuş ')}${index + 1})` : baseTitleText;
                 return (
                 <button
                     key={node.id}
@@ -39,7 +42,7 @@ const GhostChoices = ({ availableNextNodes, onChoose, isPlaying, mode }) => {
                 >
                     <span className="ghost-choice-label">
                         <span aria-hidden="true">
-                            {node.data?.type === 'class' ? '\uD83C\uDFD7\uFE0F' : node.data?.entry_point ? '\uD83D\uDE80' : '\u26A1'}
+                            <NodeTypeIcon type={node.data?.entry_point?'entry_point':node.data?.type || 'function'} size={14}/>
                         </span>
                         <span className="ghost-choice-text">{node.data?.label || node.id}</span>
                         {index < 9 && (

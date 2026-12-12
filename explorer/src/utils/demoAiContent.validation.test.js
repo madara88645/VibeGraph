@@ -31,3 +31,20 @@ describe('demo_ai_content.json', () => {
     }
   });
 });
+
+import { turkishLesson, turkishQuestions } from '../i18n/demo';
+
+it('covers all nodes in Turkish and has a local Q&A for every definition',()=>{
+  for(const node of graph.nodes){
+    for(const level of LEVELS){
+      const lesson=turkishLesson(node.id,level);
+      expect(lesson?.technical,node.id).toBeTruthy();
+      expect(lesson?.analogy,node.id).toBeTruthy();
+      expect(lesson?.key_takeaway,node.id).toBeTruthy();
+    }
+    if (['function','class'].includes(node.data.type)) {
+      expect(turkishQuestions(node.id)[0]?.answer).toBeTruthy();
+      expect(ai.chat.some(qa=>qa.nodeId===node.id)).toBe(true);
+    }
+  }
+});

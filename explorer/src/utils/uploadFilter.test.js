@@ -29,9 +29,10 @@ describe('shouldSkipUploadPath', () => {
     expect(shouldSkipUploadPath('myproj/venv/lib/site.py')).toBe(true);
   });
 
-  it('keeps build output folders the analyzer still reads', () => {
+  it('matches the analyzer when skipping generated web bundles', () => {
     expect(shouldSkipUploadPath('myproj/build/lib/app.py')).toBe(false);
-    expect(shouldSkipUploadPath('myproj/dist/index.js')).toBe(false);
+    expect(shouldSkipUploadPath('myproj/dist/index.js')).toBe(true);
+    expect(shouldSkipUploadPath('myproj/.next/static/main.js')).toBe(true);
   });
 
   it('only treats ignored names as folders, not as file names', () => {

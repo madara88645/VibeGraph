@@ -45,16 +45,21 @@ describe('CustomNode', () => {
   });
 
   describe('language pill', () => {
-    it('defaults to PY when no language is provided', () => {
-      renderNode({ label: 'a' });
-
+    it('shows PY for Python', () => {
+      renderNode({ label: 'a',language:'python' });
       expect(screen.getByText('PY')).toBeInTheDocument();
     });
 
-    it('shows PY for an unrecognised language', () => {
+    it('does not assume Python for unknown references', () => {
+      renderNode({ label: 'a' });
+
+      expect(screen.queryByText('PY')).not.toBeInTheDocument();
+    });
+
+    it('does not assume Python for an unrecognised language', () => {
       renderNode({ label: 'a', language: 'ruby' });
 
-      expect(screen.getByText('PY')).toBeInTheDocument();
+      expect(screen.queryByText('PY')).not.toBeInTheDocument();
     });
 
     it('shows JS when language is javascript', () => {

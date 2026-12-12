@@ -33,6 +33,36 @@ describe('useGhostRunner', () => {
     vi.useRealTimers();
   });
 
+  it('explores calls only and stops when it reaches a leaf', () => {
+    const nodes = [createNode('start',{entry_point:true}),createNode('leaf'),createNode('file',{type:'module'})];
+    const edges = [
+      {source:'start',target:'leaf',data:{kind:'calls'}},
+      {source:'start',target:'file',data:{kind:'imports'}},
+    ];
+    const setters = [vi.fn(),vi.fn(),vi.fn()];
+    const {result}=renderHook(()=>useGhostRunner(nodes,edges,...setters));
+    act(()=>{ result.current.setMode('explore');result.current.setIsPlaying(true); });
+    expect(result.current.availableNextNodes.map(n=>n.id)).toEqual(['leaf']);
+    act(()=>result.current.onUserChooseNext('leaf'));
+    expect(result.current.isPlaying).toBe(false);
+    expect(result.current.totalNodes).toBe(2);
+    expect(result.current.runSummary.visitedCount).toBe(2);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not keep narrating after opting out', async () => {
+    const nodes=[createNode('a',{entry_point:true}),createNode('b'),createNode('c')];
+    const edges=[{source:'a',target:'b'},{source:'b',target:'c'}];
+    const setters=[vi.fn(),vi.fn(),vi.fn()];
+    const {result,rerender}=renderHook(({enabled})=>useGhostRunner(nodes,edges,...setters,{aiReady:enabled,aiApiKey:'sample'}),{initialProps:{enabled:true}});
+    await act(async()=>{result.current.setIsPlaying(true);});
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    act(()=>{result.current.clearNarration();rerender({enabled:false});});
+    await act(async()=>{vi.advanceTimersByTime(12000);});
+    expect(result.current.narration).toBeNull();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('stops auto mode after visiting the last file-backed node', () => {
     const nodes = [createNode('main', { entry_point: true })];
     const edges = [];

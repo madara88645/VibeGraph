@@ -4,20 +4,13 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), 'index.css');
-const cssSource = readFileSync(cssPath, 'utf8');
 
-function getLightThemeVariables() {
-  const match = cssSource.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
+const theme = readFileSync(resolve(dirname(cssPath), 'styles/shell.css'), 'utf8');
 
-  if (!match) {
-    throw new Error('Light theme block not found in index.css');
-  }
-
+function colors(light) {
+  const block = theme.split(light ? /:root\[data-theme=['"]light['"]\]/ : ':root')[1].split('}')[0];
   return Object.fromEntries(
-    [...match[1].matchAll(/--([^:]+):\s*([^;]+);/g)].map(([, name, value]) => [
-      name.trim(),
-      value.trim(),
-    ])
+    [...block.matchAll(/--vg-([\w-]+):\s*(#[a-f\d]{3,6});/gi)].map(([, name, hex]) => [name, hex]),
   );
 }
 
@@ -37,31 +30,25 @@ function hexToRgb(hex) {
 }
 
 function linearizeChannel(channel) {
-  return channel <= 0.03928
-    ? channel / 12.92
-    : ((channel + 0.055) / 1.055) ** 2.4;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
 function relativeLuminance(hex) {
   const [r, g, b] = hexToRgb(hex).map(linearizeChannel);
-  return (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-describe('light theme palette', () => {
-  it('keeps the base canvas softer than near-white', () => {
-    const vars = getLightThemeVariables();
-    expect(relativeLuminance(vars['color-bg'])).toBeLessThan(0.88);
-  });
-
-  it('defines light-theme chat FAB tokens and uses them in chat FAB styles', () => {
-    const vars = getLightThemeVariables();
-
-    expect(vars['chat-fab-bg']).toBeDefined();
-    expect(vars['chat-fab-text']).toBeDefined();
-    expect(vars['chat-fab-shadow']).toBeDefined();
-    expect(vars['chat-fab-shadow-strong']).toBeDefined();
-    expect(cssSource).toMatch(/\.chat-fab\s*\{[\s\S]*background:\s*var\(--chat-fab-bg\)/);
-    expect(cssSource).toMatch(/\.chat-fab\s*\{[\s\S]*color:\s*var\(--chat-fab-text\)/);
-    expect(cssSource).toMatch(/\.chat-fab\s*\{[\s\S]*box-shadow:\s*var\(--chat-fab-shadow\)/);
+describe.each(['light', 'dark'])('%s theme', (mode) => {
+  const vars = colors(mode === 'light');
+  it.each([
+    ['ink', 'page'],
+    ['copy', 'paper'],
+    ['muted', 'subtle'],
+    ['accent', 'paper'],
+    ['action-text', 'action'],
+  ])('%s is AA legible on %s', (ink, background) => {
+    const first = relativeLuminance(vars[ink]);
+    const second = relativeLuminance(vars[background]);
+    expect((Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 });

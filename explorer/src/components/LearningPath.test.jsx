@@ -133,6 +133,8 @@ describe('LearningPath', () => {
     );
     const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
     expect(body.nodes).toEqual(NODES);
+    expect(body.refine).toBe(false);
+    expect(globalThis.fetch.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
     expect(body.edges).toEqual(EDGES);
     expect(body.selected_file).toBe('repo/main.py');
   });

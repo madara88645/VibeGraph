@@ -1,238 +1,230 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { useRef, useState } from 'react';
+import { CheckCircle2, Eye, EyeOff, Info, LoaderCircle, Settings2, X } from 'lucide-react';
+import Dialog from '../workspace/Dialog';
+import { useLocale } from '../i18n/locale';
+import { fetchAiJson } from '../utils/aiClient';
 
-import { IconChevronDown } from './icons';
-
-function shortenModelName(modelName) {
-  // PERFORMANCE OPTIMIZATION (Bolt): Replaced array-allocating split().pop() with zero-allocation
-  // string methods to reduce garbage collection pressure during high-frequency renders.
-  const lastSlashIndex = modelName.lastIndexOf('/');
-  return lastSlashIndex !== -1 ? modelName.substring(lastSlashIndex + 1) : modelName;
+export default function AISettingsModal(props) {
+  if (!props.isOpen) return null;
+  return <ConnectionForm key={props.apiConfig.id || 'openrouter'} {...props} />;
 }
 
-const AISettingsModal = ({
-  isOpen,
-  onClose,
+function ConnectionForm({
   apiConfig,
+  providers,
   draftApiKey,
   draftModel,
-  configError,
+  onClose,
   onSave,
   onClear,
+  configError,
   onDraftApiKeyChange,
   onDraftModelChange,
-}) => {
-  const [showKey, setShowKey] = useState(false);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  
-  const [isRendered, setIsRendered] = useState(isOpen);
-  const [isDismissed, setIsDismissed] = useState(!isOpen);
-
-  useEffect(() => {
-    if (isOpen) {
-      Promise.resolve().then(() => {
-        setIsRendered(true);
+  onDraftProviderChange,
+}) {
+  const { t, language } = useLocale();
+  const [visible, setVisible] = useState(false);
+  const [check, setCheck] = useState('');
+  const attempt = useRef(0);
+  const id = apiConfig.id || 'openrouter';
+  const name = apiConfig.name || 'OpenRouter';
+  const local = id === 'ollama';
+  const clearLabel = draftApiKey ? t('Clear Key', 'Anahtarı sil') : t('Key is already clear', 'Anahtar yok');
+  const showLabel = visible ? t('Hide key', 'Anahtarı gizle') : t('Show key', 'Anahtarı göster');
+  const model = apiConfig.allowedModels.includes(draftModel) ? draftModel : apiConfig.defaultModel;
+  const hints = {
+    loading: t('Reading model list…', 'Model listesi alınıyor…'),
+    ok: t('Model listed. Generation was not tested.', 'Model listede. Yanıt üretimi denenmedi.'),
+    unlisted: t(
+      'Connected. The selected model was not in the returned list.',
+      'Bağlantı kuruldu. Seçilen model dönen listede yok.',
+    ),
+    denied: t(
+      'Access denied. Check this provider’s key.',
+      'Erişim reddedildi. Sağlayıcının anahtarını kontrol et.',
+    ),
+    error: t(
+      'Could not read the model list. Check the connection or try again.',
+      'Model listesi alınamadı. Bağlantıyı kontrol et veya tekrar dene.',
+    ),
+  };
+  const reset = () => {
+    attempt.current++;
+    setCheck('');
+  };
+  async function checkConnection() {
+    const request = ++attempt.current;
+    setCheck('loading');
+    try {
+      const result = await fetchAiJson('/api/ai-check', {
+        apiKey: draftApiKey,
+        provider: id,
+        language,
+        body: { model },
+        timeoutMs: 15000,
       });
-      const timer = setTimeout(() => setIsDismissed(false), 20);
-      return () => clearTimeout(timer);
-    } else {
-      Promise.resolve().then(() => {
-        setIsDismissed(true);
-      });
-      const timer = setTimeout(() => setIsRendered(false), 300); // match transition
-      return () => clearTimeout(timer);
+      if (attempt.current === request) setCheck(result.listed ? 'ok' : 'unlisted');
+    } catch (error) {
+      if (attempt.current === request) setCheck([401, 403].includes(error.status) ? 'denied' : 'error');
     }
-  }, [isOpen]);
-
-  const dropdownRef = useRef(null);
-  const isClearDisabled = draftApiKey.length === 0;
-  const clearButtonLabel = isClearDisabled ? 'Key is already clear' : 'Clear Key';
-
-
-  const allowedModels = useMemo(() => {
-    if (Array.isArray(apiConfig?.allowedModels) && apiConfig.allowedModels.length > 0) {
-      return apiConfig.allowedModels;
-    }
-    return [];
-  }, [apiConfig]);
-
-  const supportedModelsLabel = useMemo(() => {
-    if (!allowedModels.length) {
-      return '';
-    }
-    return allowedModels.map(shortenModelName).join(', ');
-  }, [allowedModels]);
-
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    const handleOutsideClick = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsDropdownOpen(false);
-      }
-    };
-    if (isDropdownOpen) {
-      document.addEventListener('mousedown', handleOutsideClick);
-    }
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [isDropdownOpen]);
-
-  if (!isRendered) {
-    return null;
   }
 
-  const handleSave = (event) => {
-    if (event) event.preventDefault();
-    onSave({ apiKey: draftApiKey, model: draftModel });
-    onClose();
-  };
-
   return (
-    <div className={`ai-settings-overlay ${isDismissed ? 'dismissed' : ''}`} onClick={onClose}>
-      <div
-        className={`ai-settings-modal ${isDismissed ? 'dismissed' : ''}`}
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ai-settings-title"
+    <Dialog className="connection-dialog" titleId="ai-title" onDismiss={onClose}>
+      <header className="panel-title">
+        <Settings2 size={18} />
+        <h2 id="ai-title">{t('AI Settings', 'Yapay zekâ ayarları')}</h2>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t('Close AI Settings', 'Ayarları kapat')}
+          onClick={onClose}
+        >
+          <X size={17} />
+        </button>
+      </header>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave({ apiKey: local ? '' : draftApiKey.trim(), model });
+        }}
+        autoComplete="off"
       >
-        <div className="ai-settings-header">
-          <div>
-            <h2 id="ai-settings-title">AI Settings</h2>
-            <p className="ai-settings-subtitle">
-              Your OpenRouter key is kept in this browser tab and sent with each AI request
-              to the VibeGraph server, which passes it to OpenRouter. The server does not
-              store it.
-            </p>
-          </div>
-          <button
-            className="ai-settings-close"
-            onClick={onClose}
-            title="Close AI Settings (Press Esc)"
-            aria-label="Close AI Settings (Press Esc)"
-          >
-            <span aria-hidden="true">x</span>
-          </button>
-        </div>
-
-        <form onSubmit={handleSave}>
-          <div className="ai-settings-body">
-            <div className="ai-settings-meta">
-            <span className="ai-settings-pill">
-              Provider: {apiConfig?.provider || 'openrouter'}
-            </span>
-            <span className="ai-settings-pill">
-              Default: {shortenModelName(apiConfig?.defaultModel || 'unknown')}
-            </span>
-          </div>
-
-          {configError ? (
-            <div className="ai-settings-alert ai-settings-alert-warning">{configError}</div>
-          ) : null}
-
-          <div className="ai-settings-field">
-            <label htmlFor="ai-settings-key">OpenRouter API Key</label>
-            <div className="ai-settings-key-row">
-              <input
-                id="ai-settings-key"
-                type={showKey ? 'text' : 'password'}
-                value={draftApiKey}
-                onChange={(event) => onDraftApiKeyChange(event.target.value)}
-                placeholder="sk-or-v1-..."
-                autoComplete="off"
-                spellCheck="false"
-              />
-              <button
-                type="button"
-                className="ai-settings-secondary-btn"
-                onClick={() => setShowKey((prev) => !prev)}
-                aria-label={showKey ? 'Hide OpenRouter API Key' : 'Show OpenRouter API Key'}
-                aria-pressed={showKey}
-              >
-                {showKey ? 'Hide' : 'Show'}
-              </button>
+        <div className="settings-fields">
+          {configError && <p role="alert">{configError}</p>}
+          <label>
+            {t('Provider', 'Sağlayıcı')}
+            <select value={id} onChange={(e) => onDraftProviderChange?.(e.target.value)}>
+              {(providers || [{ id, name }]).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t('Model', 'Model')}
+            <select
+              value={model}
+              onChange={(e) => {
+                reset();
+                onDraftModelChange(e.target.value);
+              }}
+            >
+              {apiConfig.allowedModels.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!local && (
+            <div className="key-field">
+              <label htmlFor="ai-settings-key">
+                {name} {t('API Key', 'API anahtarı')}
+              </label>
+              <div className="key-wrap">
+                <input
+                  id="ai-settings-key"
+                  type={visible ? 'text' : 'password'}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  maxLength={1024}
+                  placeholder={t(`Paste your ${name} key`, `${name} anahtarını yapıştır`)}
+                  value={draftApiKey}
+                  onChange={(event) => {
+                    reset();
+                    onDraftApiKeyChange(event.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={showLabel}
+                  aria-label={showLabel}
+                  onClick={() => setVisible((v) => !v)}
+                >
+                  {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
-            <p className="ai-settings-help">
-              {apiConfig?.requiresUserKey
-                ? 'Production requires your own key.'
-                : 'You can override the server key with your own key.'}
-            </p>
-          </div>
-
-          <div className="ai-settings-field">
-            <label id="ai-settings-model-label">Model</label>
-            <div className="custom-dropdown-container" ref={dropdownRef}>
-              <button
-                type="button"
-                className="custom-dropdown-trigger"
-                onClick={() => setIsDropdownOpen((prev) => !prev)}
-                aria-haspopup="listbox"
-                aria-expanded={isDropdownOpen}
-                aria-labelledby="ai-settings-model-label"
-              >
-                <span>{shortenModelName(draftModel)}</span>
-                <IconChevronDown className="custom-dropdown-arrow" size={14} />
-              </button>
-              
-              <ul
-                className={`custom-dropdown-menu ${isDropdownOpen ? 'open' : ''}`}
-                role="listbox"
-              >
-                {allowedModels.map((modelName) => (
-                  <li
-                    key={modelName}
-                    role="option"
-                    aria-selected={modelName === draftModel}
-                    className={`custom-dropdown-item ${modelName === draftModel ? 'active' : ''}`}
-                    onClick={() => {
-                      onDraftModelChange(modelName);
-                      setIsDropdownOpen(false);
-                    }}
-                  >
-                    {shortenModelName(modelName)}
-                  </li>
-                ))}
-              </ul>
+          )}
+          <div className="provider-notice">
+            <Info size={16} />
+            <div>
+              {local ? (
+                t(
+                  'Ollama runs on the VibeGraph server. Verify its location before sending private code. No key is sent.',
+                  'Ollama, VibeGraph sunucusunda çalışır. Özel kod göndermeden önce sunucunun konumunu doğrula. Anahtar gönderilmez.',
+                )
+              ) : (
+                <>
+                  {apiConfig.requiresUserKey
+                    ? t('Use your own API key.', 'Kendi API anahtarını kullan.')
+                    : t(
+                        'Leave blank to use the server key.',
+                        'Sunucunun anahtarını kullanmak için boş bırak.',
+                      )}{' '}
+                  {t(
+                    `This tab keeps your key for ${name}. VibeGraph forwards it and the selected code to ${apiConfig.host || 'openrouter.ai'} for AI requests.`,
+                    `Anahtar bu sekmede ${name} için saklanır. Yapay zekâ isteklerinde VibeGraph, anahtarı ve seçilen kodu ${apiConfig.host || 'openrouter.ai'} adresine iletir.`,
+                  )}
+                </>
+              )}
+              {id === 'openai' && (
+                <p>
+                  {t(
+                    'OpenAI API billing is separate from ChatGPT subscriptions.',
+                    'OpenAI API kullanımı ChatGPT aboneliğinden ayrı ücretlendirilir.',
+                  )}
+                </p>
+              )}
             </div>
-            <p className="ai-settings-help">
-              Available models are configured on the server.
-            </p>
-            {supportedModelsLabel ? (
-              <p className="ai-settings-help">
-                Supported now: {supportedModelsLabel}
-              </p>
-            ) : null}
           </div>
-          </div>
-
-          <div className="ai-settings-footer">
-            <span style={{ display: 'inline-flex' }} title={clearButtonLabel}>
-              <button
-                type="button"
-                className="ai-settings-secondary-btn"
-                onClick={onClear}
-                aria-label={clearButtonLabel}
-                disabled={isClearDisabled}
-              >
-                Clear Key
-              </button>
-            </span>
-            <button type="submit" className="ai-settings-primary-btn" aria-label="Save AI Settings">
-              Save
+          <div className="connection-check">
+            <button
+              className="vg-button"
+              type="button"
+              disabled={check === 'loading' || (apiConfig.requiresUserKey && !draftApiKey.trim())}
+              onClick={checkConnection}
+            >
+              {check === 'loading' ? <LoaderCircle size={14} className="spin" /> : <CheckCircle2 size={15} />}
+              {t('Check connection', 'Bağlantıyı dene')}
             </button>
+            <small role="status" data-state={check}>
+              {hints[check] ||
+                t('Reads the model list without sending code.', 'Kod göndermeden model listesini okur.')}
+            </small>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+        <footer className="settings-actions">
+          {!local && (
+            <span title={clearLabel}>
+              <button
+                type="button"
+                className="text-btn"
+                aria-label={t('Clear Key', 'Anahtarı sil')}
+                disabled={!draftApiKey}
+                onClick={() => {
+                  reset();
+                  setVisible(false);
+                  onClear();
+                }}
+              >
+                {t('Clear Key', 'Anahtarı sil')}
+              </button>
+            </span>
+          )}
+          <button className="vg-button" type="button" onClick={onClose}>
+            {t('Cancel', 'İptal')}
+          </button>
+          <button className="vg-button primary" type="submit">
+            {t('Save', 'Kaydet')}
+          </button>
+        </footer>
+      </form>
+    </Dialog>
   );
-};
-
-export default React.memo(AISettingsModal);
+}

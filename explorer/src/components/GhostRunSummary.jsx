@@ -1,6 +1,8 @@
+import { useLocale } from '../i18n/locale';
 import React, { memo, useState, useEffect, useCallback } from 'react';
 
 const GhostRunSummary = ({ runSummary, isPlaying }) => {
+    const {t}=useLocale();
     const [isDismissed, setIsDismissed] = useState(false);
     const [isRendered, setIsRendered] = useState(false);
 
@@ -69,13 +71,13 @@ const GhostRunSummary = ({ runSummary, isPlaying }) => {
         <div 
             className={`ghost-run-summary ${isDismissed ? 'dismissed' : ''}`} 
             role="status" 
-            aria-label="Ghost runner summary"
+            aria-label={t('Ghost runner summary','Tur özeti')}
         >
             <button 
                 className="ghost-summary-close-btn" 
                 onClick={handleClose}
-                aria-label="Close summary (Press Esc)"
-                title="Close summary (Press Esc)"
+                aria-label={t('Close summary (Press Esc)','Özeti kapat (Esc)')}
+                title={t('Close summary (Press Esc)','Özeti kapat (Esc)')}
             >
                 <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -83,34 +85,33 @@ const GhostRunSummary = ({ runSummary, isPlaying }) => {
                 </svg>
             </button>
 
-            <h4 className="ghost-summary-title">Run summary</h4>
+            <h4 className="ghost-summary-title">{t('Run summary','Tur özeti')}</h4>
             {guidedTourComplete ? (
                 <p className="ghost-summary-tour-done" role="status">
-                    Guided tour complete — you started the ghost, followed steps, branched across files when
-                    the graph allowed it, and paused here to review.
+                    {t('Guided tour complete. Review your recent steps below.', 'Rehberli tur tamamlandı. Son adımlarını aşağıdan inceleyebilirsin.')}
                 </p>
             ) : null}
             <div className="ghost-summary-stats">
                 <span className="ghost-summary-stat">
-                    <strong>{visitedCount}</strong> of <strong>{totalNodes}</strong> code nodes visited (
-                    {coveragePercent}% coverage)
+                    <strong>{visitedCount}</strong> {t('of','/')} <strong>{totalNodes}</strong> {t('code nodes visited','düğüm gezildi')} (
+                    {coveragePercent}% {t('coverage','tamamlandı')})
                 </span>
                 <span className="ghost-summary-stat">
-                    <strong>{filesVisited}</strong> distinct files touched
+                    <strong>{filesVisited}</strong> {t('distinct files touched','farklı dosya')}
                 </span>
                 {mostConnected && (
                     <span className="ghost-summary-stat">
-                        Busiest hub: <strong>{mostConnected.label}</strong> ({mostConnected.degree} edges)
+                        {t('Busiest hub','En bağlı düğüm')} · <strong>{mostConnected.label}</strong> ({mostConnected.degree} {t('edges','bağlantı')})
                     </span>
                 )}
             </div>
             {recentSteps.length > 0 && (
-                <div className="ghost-summary-steps" aria-label="Last visited nodes this run">
-                    <h5 className="ghost-summary-subhead">Where you just were</h5>
+                <div className="ghost-summary-steps" aria-label={t('Last visited nodes this run','Son ziyaret edilen düğümler')}>
+                    <h5 className="ghost-summary-subhead">{t('Where you just were','Son duraklar')}</h5>
                     <ol className="ghost-summary-step-list">
                         {recentSteps.map(entry => (
                             <li key={`${entry.step}-${entry.label}`}>
-                                <span className="ghost-summary-step-num">Step {entry.step}</span>
+                                <span className="ghost-summary-step-num">{t('Step','Adım')} {entry.step}</span>
                                 <span className="ghost-summary-step-name">{entry.label}</span>
                             </li>
                         ))}
@@ -119,7 +120,7 @@ const GhostRunSummary = ({ runSummary, isPlaying }) => {
             )}
             {unvisitedEntries.length > 0 && (
                 <div className="ghost-summary-entries">
-                    Entry points not visited this run: {unvisitedEntries.join(', ')}
+                    {t('Entry points not visited this run','Ziyaret edilmeyen girişler')} · {unvisitedEntries.join(', ')}
                 </div>
             )}
         </div>

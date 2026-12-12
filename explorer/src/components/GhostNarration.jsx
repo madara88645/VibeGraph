@@ -1,8 +1,10 @@
+import { useLocale } from '../i18n/locale';
 import React, { useState, useEffect, useRef, memo } from 'react';
 
 import { IconClose } from './icons';
 
-const GhostNarration = ({ narration, isPlaying }) => {
+const GhostNarration = ({ narration, isPlaying, onDisable }) => {
+    const {t}=useLocale();
     const [visible, setVisible] = useState(false);
     const [displayText, setDisplayText] = useState('');
     const [enabled, setEnabled] = useState(true);
@@ -62,9 +64,9 @@ const GhostNarration = ({ narration, isPlaying }) => {
                 )}
                 <button
                     className="ghost-narration-toggle"
-                    onClick={() => { setEnabled(false); setVisible(false); }}
-                    title="Disable narration"
-                    aria-label="Disable ghost narration"
+                    onClick={() => { setEnabled(false); setVisible(false); onDisable?.(); }}
+                    title={t('Disable narration','Anlatımı kapat')}
+                    aria-label={t('Disable ghost narration','Tur anlatımını kapat')}
                 >
                     <IconClose size={12} />
                 </button>

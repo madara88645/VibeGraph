@@ -1,6 +1,12 @@
 node_modules/
 explorer/node_modules/
 explorer/dist/
+explorer/dist-offline/
+coverage.xml
+*.vibegraph.json
+*.vibegraph.html
+!explorer/public/*.vibegraph.json
+/graph_data.json
 __pycache__/
 *.pyc
 .env

@@ -1,316 +1,284 @@
-import React, { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
+import { Folder, Link2, Search, X } from 'lucide-react';
+import { IconClass, IconEntry, IconFile, IconFiles, IconFunction, IconDot } from './icons';
+import { getShortName } from '../utils/stringUtils';
+import { pathOf } from '../workspace/graph';
+import { useLocale } from '../i18n/locale';
 
-import {
-    IconClass,
-    IconEntry,
-    IconFile,
-    IconFiles,
-    IconFunction,
-    IconDot,
-    IconImport,
-    IconModule,
-    NodeTypeIcon,
-} from './icons';
+function groupDependencies(edges) {
+  const files = new Map();
+  const record = (file) => {
+    if (!files.has(file)) files.set(file, { imports: new Map(), usedBy: new Map() });
+    return files.get(file);
+  };
+  for (const { source_file: from, target_file: to, imports } of edges || []) {
+    if (!from || !to || from === to) continue;
+    const names = Array.isArray(imports) ? imports.filter((name) => typeof name === 'string').join(', ') : '';
+    record(from).imports.set(to, names);
+    record(to).usedBy.set(from, names);
+  }
+  return files;
+}
 
-// PERFORMANCE OPTIMIZATION (Bolt): Zero-allocation string helpers
-// Replaces O(N) array-creating string.split(/[/\\]/).pop() / slice() logic
-// which causes massive garbage collection pressure when mapping over large node arrays.
-const getShortName = (path) => {
-    if (!path) return '';
-    const lastSlash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-    return lastSlash >= 0 ? path.substring(lastSlash + 1) : path;
-};
+function Dependency({ file, group, display, select, selected }) {
+  const { t } = useLocale();
+  const path = display(file);
+  return (
+    <section className={`deps-file ${selected ? 'selected' : ''}`}>
+      <button
+        type="button"
+        className="deps-file-header"
+        onClick={() => select(file)}
+        title={path}
+        aria-label={path}
+        aria-current={selected || undefined}
+      >
+        <IconFile size={13} />
+        <span className="deps-file-name">{getShortName(path)}</span>
+      </button>
+      {[
+        [group.imports, t('→ imports', '→ içe aktarır')],
+        [group.usedBy, t('← used by', '← kullananlar')],
+      ].map(([links, label]) =>
+        links.size ? (
+          <div className="deps-section" key={label}>
+            <span className="deps-section-label">{label}</span>
+            {[...links].map(([id, names]) => (
+              <button
+                type="button"
+                className="deps-item deps-item-clickable"
+                key={id}
+                onClick={() => select(id)}
+                aria-label={display(id)}
+                title={display(id)}
+              >
+                <span className="deps-item-name">{getShortName(display(id))}</span>
+                {names && (
+                  <span className="deps-item-detail" title={names}>
+                    {names}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        ) : null,
+      )}
+    </section>
+  );
+}
 
-const getDirName = (path) => {
-    if (!path) return '';
-    const lastSlash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-    return lastSlash >= 0 ? path.substring(0, lastSlash) : '';
-};
-
-// Pluralize a node-type label for count summaries, e.g. "1 class" / "2 classes".
-// Types ending in "s" (class, ...) take "es"; everything else takes "s".
-const pluralizeType = (type, count) => {
-    if (count === 1) return type;
-    return /s$/.test(type) ? `${type}es` : `${type}s`;
-};
-
-const FileSidebar = ({
-    files,
-    selectedFile,
-    onSelectFile,
-    nodeStats,
-    totalNodeCount,
-    mobileOpen,
-    fileDependencies,
-    collapsed,
-}) => {
-    const [activeTab, setActiveTab] = useState('files');
-    const deps = useMemo(() => {
-        if (!Array.isArray(fileDependencies) || fileDependencies.length === 0) {
-            return null;
-        }
-
-        const grouped = {};
-        fileDependencies.forEach((dependency) => {
-            const sourceFile = dependency.source_file || 'unknown';
-            const targetFile = dependency.target_file || 'unknown';
-
-            if (!grouped[sourceFile]) {
-                grouped[sourceFile] = {
-                    imports: [],
-                    imports_from: [],
-                    imported_by: [],
-                };
-            }
-
-            if (!grouped[targetFile]) {
-                grouped[targetFile] = {
-                    imports: [],
-                    imports_from: [],
-                    imported_by: [],
-                };
-            }
-
-            grouped[sourceFile].imports.push({
-                module: targetFile,
-                names: dependency.imports || [],
-            });
-
-            if (!grouped[targetFile].imported_by.includes(sourceFile)) {
-                grouped[targetFile].imported_by.push(sourceFile);
-            }
-        });
-
-        return grouped;
-    }, [fileDependencies]);
-
-    return (
-        <div
-            id="file-sidebar-panel"
-            className={`file-sidebar${mobileOpen ? ' sidebar-open' : ''}${collapsed ? ' collapsed' : ''}`}
-        >
-            {/* Tabs */}
-            <div className="sidebar-tabs" role="tablist" aria-label="Sidebar views">
-                <button
-                    id="tab-files"
-                    role="tab"
-                    aria-selected={activeTab === 'files'}
-                    aria-controls="panel-files"
-                    aria-label="Files tab"
-                    className={`sidebar-tab ${activeTab === 'files' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('files')}
-                >
-                    <IconModule size={14} /> Files
-                </button>
-                <button
-                    id="tab-deps"
-                    role="tab"
-                    aria-selected={activeTab === 'deps'}
-                    aria-controls="panel-deps"
-                    aria-label="Dependencies tab"
-                    className={`sidebar-tab ${activeTab === 'deps' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('deps')}
-                >
-                    <IconImport size={14} /> Deps
-                </button>
-            </div>
-
-            {/* Files Tab */}
-            {activeTab === 'files' && (
-                <div
-                    id="panel-files"
-                    role="tabpanel"
-                    aria-labelledby="tab-files"
-                    style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
-                >
-                    <div className="sidebar-content">
-                        <button
-                            className={`sidebar-file all-files-btn ${!selectedFile ? 'selected' : ''}`}
-                            onClick={() => onSelectFile(null)}
-                            aria-current={!selectedFile ? 'true' : undefined}
-                            title="View all files"
-                            aria-label={`All Files, ${totalNodeCount || 0} nodes total`}
-                        >
-                            <div className="file-main">
-                                <IconFiles className="file-icon" size={15} />
-                                <span className="file-name">All Files</span>
-                                <span className="file-count">{totalNodeCount || 0}</span>
-                            </div>
-                        </button>
-                        {files.map(file => {
-                            const stats = nodeStats[file] || {};
-                            const isSelected = file === selectedFile;
-                            const shortName = getShortName(file) || file;
-                            const dirName = getDirName(file);
-
-                            let typeStr = '';
-                            if (stats.types) {
-                                for (const type in stats.types) {
-                                    const count = stats.types[type];
-                                    if (typeStr) typeStr += ', ';
-                                    typeStr += `${count} ${pluralizeType(type, count)}`;
-                                }
-                            }
-                            const ariaLabel = `${file}, ${stats.count || 0} nodes${typeStr ? `. ${typeStr}` : ''}`;
-
-                            return (
-                                <button
-                                    key={file}
-                                    className={`sidebar-file ${isSelected ? 'selected' : ''}`}
-                                    onClick={() => onSelectFile(file)}
-                                    aria-current={isSelected ? 'true' : undefined}
-                                    title={ariaLabel}
-                                    aria-label={ariaLabel}
-                                >
-                                    <div className="file-main">
-                                        {stats.hasEntry
-                                            ? <IconEntry className="file-icon file-icon-entry" size={15} />
-                                            : <IconFile className="file-icon" size={15} />}
-                                        <span className="file-name" title={file}>{shortName}</span>
-                                        <span className="file-count">{stats.count || 0}</span>
-                                    </div>
-                                    {dirName && (
-                                        <div className="file-dir" title={dirName}>{dirName}</div>
-                                    )}
-                                    {isSelected && stats.types && (
-                                        <div className="file-types">
-                                            {(() => {
-                                                const typeBadges = [];
-                                                for (const type in stats.types) {
-                                                    const count = stats.types[type];
-                                                    typeBadges.push(
-                                                        <span key={type} className={`type-badge type-${type}`}>
-                                                            <NodeTypeIcon type={type} size={11} /> {count}
-                                                        </span>
-                                                    );
-                                                }
-                                                return typeBadges;
-                                            })()}
-                                        </div>
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    {/* Legend */}
-                    <div className="sidebar-legend">
-                        <span><IconFunction size={12} /> fn</span>
-                        <span><IconClass size={12} /> cls</span>
-                        <span><IconEntry size={12} /> entry</span>
-                        <span><IconDot size={12} /> ref</span>
-                    </div>
-                </div>
-            )}
-
-            {/* Dependencies Tab */}
-            {activeTab === 'deps' && (
-                <div
-                    className="sidebar-content"
-                    id="panel-deps"
-                    role="tabpanel"
-                    aria-labelledby="tab-deps"
-                >
-                    {!deps && (
-                        <div className="deps-empty">
-                            Dependency view appears after you upload and analyze a project.
-                        </div>
-                    )}
-
-                    {deps && (() => {
-                        let isEmpty = true;
-                        for (const _ in deps) {
-                            isEmpty = false;
-                            break;
-                        }
-                        if (isEmpty) {
-                            return <div className="deps-empty">No file dependencies found.</div>;
-                        }
-
-                        const depElements = [];
-                        for (const file in deps) {
-                            const info = deps[file];
-                            const shortName = getShortName(file) || file;
-                            const isSelected = file === selectedFile;
-                            const imports = info.imports || info.imports_from || [];
-                            const importedBy = info.imported_by || [];
-
-                            depElements.push(
-                                <div key={file} className={`deps-file ${isSelected ? 'selected' : ''}`}>
-                                    <button
-                                        className="deps-file-header"
-                                        onClick={() => onSelectFile(file)}
-                                        title={file}
-                                        aria-label={file}
-                                    >
-                                        <IconFile className="deps-file-icon" size={14} />
-                                        <span className="deps-file-name" title={file}>{shortName}</span>
-                                    </button>
-
-                                    {imports.length > 0 && (
-                                        <div className="deps-section">
-                                            <span className="deps-section-label">→ imports</span>
-                                            {(() => {
-                                                const impElements = [];
-                                                for (let i = 0; i < imports.length; i++) {
-                                                    const imp = imports[i];
-                                                    const impName = typeof imp === 'string' ? imp : imp.module || imp.name;
-                                                    const details = typeof imp === 'object' ? imp.names : null;
-                                                    impElements.push(
-                                                        <div key={i} className="deps-item">
-                                                            <span className="deps-item-name" title={impName}>
-                                                                {getShortName(impName || '')}
-                                                            </span>
-                                                            {details && details.length > 0 && (
-                                                                <span className="deps-item-detail" title={details.join(', ')}>
-                                                                    ({details.join(', ')})
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                }
-                                                return impElements;
-                                            })()}
-                                        </div>
-                                    )}
-
-                                    {importedBy.length > 0 && (
-                                        <div className="deps-section">
-                                            <span className="deps-section-label">← used by</span>
-                                            {(() => {
-                                                const refElements = [];
-                                                for (let i = 0; i < importedBy.length; i++) {
-                                                    const ref = importedBy[i];
-                                                    refElements.push(
-                                                        <button
-                                                            key={i}
-                                                            className="deps-item deps-item-clickable"
-                                                            onClick={() => onSelectFile(typeof ref === 'string' ? ref : ref.file)}
-                                                            title={typeof ref === 'string' ? ref : ref.file}
-                                                            aria-label={typeof ref === 'string' ? ref : ref.file}
-                                                        >
-                                                            <span className="deps-item-name" title={typeof ref === 'string' ? ref : ref.file}>
-                                                                {getShortName(typeof ref === 'string' ? ref : ref.file || '')}
-                                                            </span>
-                                                        </button>
-                                                    );
-                                                }
-                                                return refElements;
-                                            })()}
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        }
-                        return depElements;
-                    })()}
-                </div>
-            )}
+function FileSidebar({
+  files = [],
+  selectedFile,
+  onSelectFile,
+  nodeStats = {},
+  totalNodeCount,
+  mobileOpen,
+  fileDependencies,
+  collapsed,
+  onClose,
+}) {
+  const [tab, setTab] = useState('files');
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(80);
+  const { t } = useLocale();
+  const dependencies = useMemo(() => groupDependencies(fileDependencies), [fileDependencies]);
+  const display = (id) =>
+    id === '_external'
+      ? t('References', 'Referanslar')
+      : nodeStats[id]?.path || pathOf({ data: { file: id } });
+  const filter = query.trim().toLowerCase();
+  const matches = files.filter(
+    (id) =>
+      (tab === 'files' || dependencies.has(id)) && (!filter || display(id).toLowerCase().includes(filter)),
+  );
+  const tabs = [
+    ['files', Folder, t('Files', 'Dosyalar'), t('Files tab', 'Dosyalar sekmesi')],
+    ['deps', Link2, t('Deps', 'Bağlar'), t('Deps · Dependencies tab', 'Bağlar · Bağımlılıklar sekmesi')],
+  ];
+  const selectTab = (id) => {
+    setTab(id);
+    setLimit(80);
+  };
+  const tabKey = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 'files' : e.key === 'End' ? 'deps' : tab === 'files' ? 'deps' : 'files';
+    selectTab(next);
+    document.getElementById('tab-' + next)?.focus();
+  };
+  const all = t('All Files', 'Tüm dosyalar');
+  const search = t('Filter files', 'Dosyaları filtrele');
+  return (
+    <aside
+      id="file-sidebar-panel"
+      aria-label={t('Project files', 'Proje dosyaları')}
+      className={`file-sidebar${mobileOpen ? ' sidebar-open' : ''}${collapsed ? ' collapsed' : ''}`}
+    >
+      <div
+        className="sidebar-tabs"
+        role="tablist"
+        aria-label={t('Sidebar views', 'Kenar çubuğu görünümleri')}
+      >
+        {tabs.map(([id, _Icon, caption, label]) => (
+          <button
+            key={id}
+            id={'tab-' + id}
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={'panel-' + id}
+            aria-label={label}
+            tabIndex={tab === id ? 0 : -1}
+            onKeyDown={tabKey}
+            className={`sidebar-tab ${tab === id ? 'active' : ''}`}
+            onClick={() => selectTab(id)}
+          >
+            <_Icon size={14} />
+            {caption}
+          </button>
+        ))}
+        {mobileOpen && (
+          <button
+            type="button"
+            aria-label={t('Close file list', 'Dosya listesini kapat')}
+            className="icon-btn"
+            onClick={onClose}
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {files.length > 8 && (
+        <div className="file-filter">
+          <Search size={14} />
+          <input
+            type="search"
+            placeholder={search}
+            aria-label={search}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setLimit(80);
+            }}
+          />
         </div>
-    );
-};
+      )}
+      <div
+        id={'panel-' + tab}
+        role="tabpanel"
+        aria-labelledby={'tab-' + tab}
+        className="sidebar-content"
+        key={tab}
+      >
+        {tab === 'files' && (
+          <button
+            className={`sidebar-file all-files-btn ${selectedFile ? '' : 'selected'}`}
+            onClick={() => onSelectFile(null)}
+            aria-current={!selectedFile || undefined}
+            title={t('View all files', 'Tüm dosyaları göster')}
+            aria-description={t(
+              `All Files, ${totalNodeCount || 0} nodes total`,
+              `Tüm dosyalar, ${totalNodeCount || 0} düğüm`,
+            )}
+          >
+            <span className="file-main">
+              <IconFiles className="file-icon" size={15} />
+              <span className="file-name">{all}</span>
+              <span className="file-count">{totalNodeCount || 0}</span>
+            </span>
+          </button>
+        )}
+        {matches.slice(0, limit).map((file) => {
+          const selected = file === selectedFile;
+          const stats = nodeStats[file];
+          const path = display(file);
+          if (tab === 'deps')
+            return (
+              <Dependency
+                key={file}
+                group={dependencies.get(file)}
+                file={file}
+                selected={selected}
+                display={display}
+                select={onSelectFile}
+              />
+            );
+          const directory = path.substring(0, path.lastIndexOf('/'));
+          return (
+            <button
+              key={file}
+              title={path}
+              onClick={() => onSelectFile(file)}
+              className={`sidebar-file ${selected ? 'selected' : ''}`}
+              aria-current={selected || undefined}
+            >
+              <span className="file-main">
+                {stats?.hasEntry ? (
+                  <IconEntry className="file-icon entry" size={15} />
+                ) : (
+                  <IconFile className="file-icon" size={15} />
+                )}
+                <span className="file-name">{getShortName(path)}</span>
+                <span className="file-count">{stats?.count}</span>
+              </span>
+              {directory && <span className="file-dir">{directory}</span>}
+              {selected && stats && (
+                <span className="file-breakdown">
+                  {stats.types?.function > 0 && (
+                    <span>
+                      <IconFunction size={12} />
+                      {stats.types.function} {t('fn', 'işlev')}
+                    </span>
+                  )}
+                  {stats.types?.class > 0 && (
+                    <span>
+                      <IconClass size={12} />
+                      {stats.types.class} {t('cls', 'sınıf')}
+                    </span>
+                  )}
+                </span>
+              )}
+            </button>
+          );
+        })}
+        {!matches.length && (
+          <p className="deps-empty">
+            {filter
+              ? t('No matching files', 'Eşleşen dosya yok')
+              : !totalNodeCount
+                ? t(
+                    'Dependency view appears after you upload and analyze a project.',
+                    'Bağımlılıklar proje analizi sonrasında görünür.',
+                  )
+                : t('No file dependencies found.', 'Dosya bağımlılığı bulunamadı.')}
+          </p>
+        )}
+        {matches.length > limit && (
+          <button className="text-btn" onClick={() => setLimit((page) => page + 80)}>
+            {t('Show more', 'Daha fazla göster')} ({matches.length - limit})
+          </button>
+        )}
+      </div>
+      <div className="sidebar-legend">
+        <span>
+          <IconFunction size={12} />
+          {t('fn', 'işlev')}
+        </span>
+        <span>
+          <IconClass size={12} />
+          {t('cls', 'sınıf')}
+        </span>
+        <span>
+          <IconEntry size={12} />
+          {t('entry', 'giriş')}
+        </span>
+        <span>
+          <IconDot size={12} />
+          ref
+        </span>
+      </div>
+    </aside>
+  );
+}
 
-// PERFORMANCE OPTIMIZATION (Bolt):
-// Wrap FileSidebar in React.memo() to prevent O(N) re-renders
-// of the entire file tree when the App's rapid simulation state changes.
-export default React.memo(FileSidebar);
+export default memo(FileSidebar);

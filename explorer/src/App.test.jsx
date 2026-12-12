@@ -9,13 +9,12 @@ const mockOnResetSimulation = vi.fn();
 const mockSetIsPlaying = vi.fn();
 const mockSetActiveNodeId = vi.fn();
 const mockHandleUploadSuccess = vi.fn();
-let resizeObserverCallback = null;
-let headerBottom = 72;
 let mockAiContext = null;
 
 const graphDataState = {
   allNodes: [],
   allNodesMap: new Map(),
+    visible: {nodes:[], pages:1},
   allEdges: [],
   selectedFile: null,
   setSelectedFile: vi.fn(),
@@ -182,8 +181,6 @@ vi.mock('./components/ProjectUpload', () => ({
 describe('App upload flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resizeObserverCallback = null;
-    headerBottom = 72;
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () =>
@@ -196,21 +193,6 @@ describe('App upload flow', () => {
           ],
           requiresUserKey: true,
         }),
-    });
-    globalThis.ResizeObserver = class {
-      constructor(callback) {
-        resizeObserverCallback = callback;
-      }
-
-      observe() {}
-      disconnect() {}
-    };
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mockRect() {
-      if (this.classList?.contains('vibe-header')) {
-        return { top: 16, bottom: headerBottom, left: 16, right: 600, width: 584, height: headerBottom - 16 };
-      }
-
-      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
     });
     sessionStorage.clear();
     localStorage.clear();
@@ -302,7 +284,7 @@ describe('App upload flow', () => {
     expect(await screen.findByText('Model: gemini-3.1-flash-lite')).toBeInTheDocument();
   });
 
-  it('renders Learning Path inside the graph shell and updates its top offset from header size', async () => {
+  it('docks Learning Path before the canvas without measuring the header', async () => {
     graphDataState.allNodes = [{ id: 'main', data: { label: 'main', file: 'repo/main.py' } }];
     graphDataState.allNodesMap = new Map([['main', graphDataState.allNodes[0]]]);
     nodeInteractionState.learningPathOpen = true;
@@ -314,21 +296,9 @@ describe('App upload flow', () => {
 
     expect(graphShell).not.toBeNull();
     expect(graphShell?.contains(learningPath)).toBe(true);
-    await waitFor(() => {
-      expect(learningPath).toHaveAttribute('data-top-offset', '84');
-    });
-    await waitFor(() => {
-      expect(typeof resizeObserverCallback).toBe('function');
-    });
-
-    headerBottom = 96;
-    act(() => {
-      resizeObserverCallback?.([]);
-    });
-
-    await waitFor(() => {
-      expect(learningPath).toHaveAttribute('data-top-offset', '108');
-    });
+    expect(learningPath).not.toHaveAttribute('style');
+    expect(graphShell.firstElementChild).toBe(learningPath);
+    expect(learningPath.nextElementSibling).toHaveClass('map-space');
   });
 
   it('hides the key warning on the landing page (no graph loaded)', async () => {

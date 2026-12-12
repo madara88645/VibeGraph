@@ -2,11 +2,7 @@ function uniqueValues(values) {
   return [...new Set(values)];
 }
 
-export function buildNodeGroundingContext({
-  nodeId,
-  allNodes = [],
-  allEdges = [],
-}) {
+export function buildNodeGroundingContext({ nodeId, allNodes = [], allEdges = [] }) {
   if (!nodeId) {
     return { callers: [], callees: [], neighbors: [] };
   }
@@ -26,6 +22,7 @@ export function buildNodeGroundingContext({
 
   for (let index = 0; index < allEdges.length; index += 1) {
     const edge = allEdges[index];
+    if (edge?.data?.kind && edge.data.kind !== 'calls') continue;
     const source = edge?.source;
     const target = edge?.target;
     if (!source || !target) {
@@ -40,8 +37,8 @@ export function buildNodeGroundingContext({
     }
   }
 
-  const uniqueCallers = uniqueValues(callers);
-  const uniqueCallees = uniqueValues(callees);
+  const uniqueCallers = uniqueValues(callers).slice(0, 100);
+  const uniqueCallees = uniqueValues(callees).slice(0, 100);
   const neighbors = uniqueValues([...uniqueCallers, ...uniqueCallees]);
 
   return {

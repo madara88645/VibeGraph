@@ -2,14 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-// Mock the heavy syntax highlighter so tests focus on interactive logic,
-// not token rendering (mirrors CodePanel.test.jsx). CodeViewer pulls in the
-// `vscDarkPlus` theme, so stub that export specifically.
-vi.mock('react-syntax-highlighter', () => ({
-    Prism: ({ children }) => <pre data-testid="syntax-highlighter">{children}</pre>,
-}));
-vi.mock('react-syntax-highlighter/dist/esm/styles/prism', () => ({
-    vscDarkPlus: {},
+// Exercise the panel independently of the lazy grammar bundle.
+vi.mock('./SourceHighlight', () => ({
+    default: ({ children }) => <pre data-testid="syntax-highlighter">{children}</pre>,
 }));
 
 import CodeViewer from './CodeViewer';

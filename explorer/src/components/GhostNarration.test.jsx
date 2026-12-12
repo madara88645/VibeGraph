@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 
 import GhostNarration from './GhostNarration';
 
@@ -15,6 +15,14 @@ describe('GhostNarration', () => {
         vi.useRealTimers();
     });
 
+    it('turns off future narration as well as hiding the text',()=>{
+        const onDisable=vi.fn();
+        render(<GhostNarration narration={{narration:'Sample'}} isPlaying onDisable={onDisable}/>);
+        act(()=>vi.advanceTimersByTime(TICK*8));
+        fireEvent.click(screen.getByLabelText('Disable ghost narration'));
+        expect(onDisable).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('status')).toBeNull();
+    });
     it('types out the narration text as the timers advance', () => {
         render(<GhostNarration narration={{ narration: 'Hello world' }} isPlaying />);
 

@@ -633,7 +633,7 @@ describe('ChatDrawer demo mode', () => {
     await user.type(screen.getByRole('textbox'), 'my own question');
     await user.keyboard('{Enter}');
 
-    expect(await screen.findByText(/add a free OpenRouter key/i)).toBeInTheDocument();
+    expect(await screen.findByText(/select a provider and add its API key/i)).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

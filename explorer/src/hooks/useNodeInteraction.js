@@ -1,25 +1,19 @@
 import { useCallback, useRef, useState } from 'react';
 
-import {
-  ensureAiReady,
-  fetchAiJson,
-  getFriendlyAiErrorMessage,
-} from '../utils/aiClient';
+import { ensureAiReady, fetchAiJson, getFriendlyAiErrorMessage } from '../utils/aiClient';
 import { buildNodeGroundingContext } from '../utils/graphContext';
 import { buildNodeCodeContext } from '../utils/nodeMetadata';
 import { useLatestRequestGuard } from './useLatestRequestGuard';
 
-const MISSING_KEY_MESSAGE =
-  'Open AI Settings and add your OpenRouter key to unlock explanations.';
+const MISSING_KEY_MESSAGE = 'Open AI Settings and add your OpenRouter key to unlock explanations.';
 const EXPLAIN_TIMEOUT_MS = 75000;
-const EXPLAIN_TIMEOUT_MESSAGE =
-  'Vibe Teacher is taking longer than usual. Try again in a moment.';
+const EXPLAIN_TIMEOUT_MESSAGE = 'Vibe Teacher is taking longer than usual. Try again in a moment.';
 const EXPLAIN_CONNECTIVITY_MESSAGE =
   'Could not connect to Vibe Teacher. Check your connection and try again.';
 
 // Short, non-cryptographic hash so cached explanations are namespaced per API key.
 // Switching keys must miss the cache (so a new/invalid key is actually exercised),
-// and we must never persist the raw key into the localStorage cache keys.
+// and we must never persist the raw key in the in-memory lookup keys.
 function hashApiKey(apiKey) {
   const value = (apiKey || '').trim();
   if (!value) {
@@ -36,6 +30,10 @@ export function useNodeInteraction({
   aiApiKey = '',
   selectedModel = '',
   aiReady = true,
+  offline = false,
+  provider = 'openrouter',
+  providerName = 'OpenRouter',
+  language = 'en',
   onRequireAiKey,
   onAuthError,
   onAuthCleared,
@@ -46,25 +44,19 @@ export function useNodeInteraction({
   const [selectedNode, setSelectedNodeState] = useState(null);
   const [explanation, setExplanation] = useState(null);
   const [loading, setLoading] = useState(false);
-  const explanationCacheRef = useRef(null);
+  const [cache] = useState(() => new Map());
   const lastFetchedRef = useRef(null);
   const { beginRequest, isLatestRequest, invalidateRequests } = useLatestRequestGuard();
   const setSelectedNode = useCallback(
     (nextNode) => {
       invalidateRequests();
       setSelectedNodeState(nextNode);
+      setExplanation(null);
+      setLoading(false);
+      lastFetchedRef.current = null;
     },
-    [invalidateRequests]
+    [invalidateRequests],
   );
-  if (explanationCacheRef.current === null) {
-    try {
-      const saved = localStorage.getItem('vg_v1_explanationCache');
-      explanationCacheRef.current = saved ? new Map(JSON.parse(saved)) : new Map();
-    } catch {
-      explanationCacheRef.current = new Map();
-    }
-  }
-
   const [codePanelOpen, setCodePanelOpen] = useState(false);
   const [codePanelNode, setCodePanelNode] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -72,17 +64,27 @@ export function useNodeInteraction({
 
   const fetchExplanation = useCallback(
     async (node, type = 'technical', level = 'intermediate') => {
-      const cacheKey = `${node.id}__${type}__${level}__${
-        selectedModel || 'default'
-      }__${hashApiKey(aiApiKey)}`;
+      // The API returns one explanation with two tabs per difficulty level.
+      // Share in-flight work across those tabs and retry incomplete responses.
+      const cacheKey = JSON.stringify([
+        provider,
+        language,
+        offline,
+        node.data?.file,
+        node.data?.fingerprint,
+        node.id,
+        level,
+        selectedModel,
+        hashApiKey(aiApiKey),
+      ]);
       if (lastFetchedRef.current === cacheKey) {
         return;
       }
       lastFetchedRef.current = cacheKey;
       const requestId = beginRequest();
 
-      const cached = explanationCacheRef.current.get(cacheKey);
-      if (cached) {
+      const cached = cache.get(cacheKey);
+      if (cached && (cached.explanation?.[type] || !cached.explanation)) {
         setExplanation(cached);
         setLoading(false);
         return;
@@ -90,14 +92,27 @@ export function useNodeInteraction({
 
       const baked = getBakedExplanation?.(node.id, level);
       if (baked) {
-        explanationCacheRef.current.set(cacheKey, baked);
+        cache.set(cacheKey, baked);
         setExplanation(baked);
         setLoading(false);
         return;
       }
 
-      if (!ensureAiReady(aiReady, onRequireAiKey, MISSING_KEY_MESSAGE)) {
-        setExplanation(MISSING_KEY_MESSAGE);
+      if (offline) {
+        setExplanation(
+          language === 'tr'
+            ? 'Bu sembol için hazır açıklama bulunmuyor.'
+            : 'No example explanation is available for this symbol.',
+        );
+        setLoading(false);
+        return;
+      }
+      const message =
+        language === 'tr'
+          ? `Açıklamaları görmek için ayarlara ${providerName} anahtarını ekle.`
+          : MISSING_KEY_MESSAGE.replace('OpenRouter', providerName);
+      if (!ensureAiReady(aiReady, onRequireAiKey, message)) {
+        setExplanation(message);
         setLoading(false);
         return;
       }
@@ -125,32 +140,36 @@ export function useNodeInteraction({
 
         const data = await fetchAiJson('/api/explain', {
           apiKey: aiApiKey,
+          provider,
+          language,
           body: payload,
           timeoutMs: EXPLAIN_TIMEOUT_MS,
         });
         const result = data.explanation ? data : 'No explanation returned.';
-        explanationCacheRef.current.set(cacheKey, result);
-        try {
-          localStorage.setItem(
-            'vg_v1_explanationCache',
-            JSON.stringify([...explanationCacheRef.current.entries()])
-          );
-        } catch {
-          // Ignore localStorage write errors.
-        }
         if (isLatestRequest(requestId)) {
           setExplanation(result);
-          onAuthCleared?.();
+          if (data.explanation?.is_error) {
+            lastFetchedRef.current = null;
+            if (data.explanation.analogy === 'Invalid API Key') onAuthError?.();
+          } else {
+            if (cache.size >= 100) cache.delete(cache.keys().next().value);
+            cache.set(cacheKey, result);
+            if (!(data.explanation?.analogy && data.explanation?.technical)) lastFetchedRef.current = null;
+            onAuthCleared?.();
+          }
         }
       } catch (error) {
         if (!isLatestRequest(requestId)) {
           return;
         }
+        lastFetchedRef.current = null;
         const message =
-          error instanceof DOMException && error.name === 'AbortError'
-            ? EXPLAIN_TIMEOUT_MESSAGE
-            : getFriendlyAiErrorMessage(error, EXPLAIN_CONNECTIVITY_MESSAGE);
-        if (message.toLowerCase().includes('api key')) {
+          error?.status === 410 && language === 'tr'
+            ? 'Kaynağın saklama süresi dolmuş. YZ kullanmak için projeyi tekrar yükle.'
+            : error instanceof DOMException && error.name === 'AbortError'
+              ? EXPLAIN_TIMEOUT_MESSAGE
+              : getFriendlyAiErrorMessage(error, EXPLAIN_CONNECTIVITY_MESSAGE);
+        if (error?.status === 401 || message.toLowerCase().includes('api key')) {
           onAuthError?.();
           onRequireAiKey?.(message);
         }
@@ -163,7 +182,12 @@ export function useNodeInteraction({
     },
     [
       aiApiKey,
+      cache,
       aiReady,
+      offline,
+      provider,
+      providerName,
+      language,
       allEdges,
       allNodes,
       getBakedExplanation,
@@ -173,7 +197,7 @@ export function useNodeInteraction({
       onAuthError,
       onRequireAiKey,
       selectedModel,
-    ]
+    ],
   );
 
   const handleSelectNode = useCallback(
@@ -181,7 +205,7 @@ export function useNodeInteraction({
       setSelectedNode(node);
       setCodePanelNode(node);
     },
-    [setSelectedNode]
+    [setSelectedNode],
   );
 
   const onNodeClick = useCallback(
@@ -192,21 +216,22 @@ export function useNodeInteraction({
       lastFetchedRef.current = null;
       fetchExplanation(node, 'technical', 'intermediate');
     },
-    [fetchExplanation, handleSelectNode]
+    [fetchExplanation, handleSelectNode],
   );
 
   const resetInteractionState = useCallback(() => {
     setSelectedNode(null);
+    cache.clear();
     setExplanation(null);
+    setLoading(false);
     setCodePanelNode(null);
     lastFetchedRef.current = null;
-    explanationCacheRef.current.clear();
     try {
       localStorage.removeItem('vg_v1_explanationCache');
     } catch {
       // Ignore localStorage remove errors.
     }
-  }, [setSelectedNode]);
+  }, [cache, setSelectedNode]);
 
   return {
     selectedNode,

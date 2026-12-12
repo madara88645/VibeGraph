@@ -1,8 +1,17 @@
+import { useLocale } from '../i18n/locale';
 import React, { memo, useState, useEffect, useCallback } from 'react';
 
 import { IconCheck, IconDot, IconGhost } from './icons';
 
+const phases = {
+  press_play: ['Turu başlat', 'Çağrıları adım adım izlemek için oynata bas.', 'İlk düğümü ziyaret et'],
+  take_steps: ['Kısa bir yol izle', 'Son dört adımın vurgusunu takip et.', 'En az dört adım ilerle'],
+  spread_files: ['Dosyalar arasında gez', 'Haritada birden fazla dosya varsa diğer dosyaya giden bir çağrıyı izle.', 'İki farklı dosyadan düğüm ziyaret et'],
+  pause_review: ['Özeti oku', 'Ziyaret ettiğin dosyaları ve son adımlarını kontrol et.', 'Turu duraklat'],
+};
+
 const GhostTutorialPanel = ({ ghostTutorial, stepSummaries = [], totalNodes, showTutorial = true, onClose }) => {
+    const {t}=useLocale();
     const shouldShow = showTutorial && ghostTutorial && totalNodes > 0;
 
     const [isDismissed, setIsDismissed] = useState(!shouldShow);
@@ -59,19 +68,20 @@ const GhostTutorialPanel = ({ ghostTutorial, stepSummaries = [], totalNodes, sho
 
     if (!isRendered) return null;
 
-    const { runState, currentPhase, acceptance, progressLabel, isComplete } = ghostTutorial || {};
+    const {runState,currentPhase,acceptance,progressLabel,isComplete,phaseIndex,phasesTotal}=ghostTutorial || {};
+    const [title,summary,action] = phases[currentPhase?.id] || [];
 
 
     return (
         <section
             className={`ghost-tutorial-panel ghost-tutorial-${runState} ${isDismissed ? 'dismissed' : ''}`}
-            aria-label="Ghost Runner guided tour"
+            aria-label={t('Ghost Runner guided tour','Rehberli tur')}
         >
             <button 
                 className="ghost-tutorial-close-btn" 
                 onClick={handleClose}
-                aria-label="Close guided tour (Press Esc)"
-                title="Close guided tour (Press Esc)"
+                aria-label={t('Close guided tour (Press Esc)','Rehberi kapat (Esc)')}
+                title={t('Close guided tour (Press Esc)','Rehberi kapat (Esc)')}
             >
                 <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -84,29 +94,28 @@ const GhostTutorialPanel = ({ ghostTutorial, stepSummaries = [], totalNodes, sho
                     {isComplete ? <IconCheck size={15} /> : <IconGhost size={16} />}
                 </span>
                 <div>
-                    <div className="ghost-tutorial-progress">{progressLabel}</div>
+                    <div className="ghost-tutorial-progress">{t(progressLabel,isComplete?'Rehberli tur tamamlandı':`Rehberli tur · ${phaseIndex+1}/${phasesTotal}`)}</div>
                     {isComplete ? (
                         <p className="ghost-tutorial-lead">
-                            You have walked the basics: start, follow steps, branch across files when
-                            available, and pause to read the recap below.
+                            {t('You have walked the basics. Pause to read the recap below.', 'Temel adımları tamamladın. Duraklatıp özeti okuyabilirsin.')}
                         </p>
                     ) : (
                         <>
-                            <h3 className="ghost-tutorial-title">{currentPhase?.title}</h3>
-                            <p className="ghost-tutorial-lead">{currentPhase?.summary}</p>
+                            <h3 className="ghost-tutorial-title">{t(currentPhase?.title,title)}</h3>
+                            <p className="ghost-tutorial-lead">{t(currentPhase?.summary,summary)}</p>
                         </>
                     )}
                 </div>
             </header>
 
             {!isComplete && acceptance.length > 0 && (
-                <ul className="ghost-tutorial-checklist" aria-label="Tour acceptance criteria">
+                <ul className="ghost-tutorial-checklist" aria-label={t('Tour acceptance criteria','Tur görevleri')}>
                     {acceptance.map(item => (
                         <li key={item.id} className={item.met ? 'ghost-tutorial-check met' : 'ghost-tutorial-check'}>
                             {item.met
                                 ? <IconCheck className="ghost-tutorial-check-icon" size={12} />
                                 : <IconDot className="ghost-tutorial-check-icon" size={12} />}
-                            {item.label}
+                            {t(item.label,action)}
                         </li>
                     ))}
                 </ul>
@@ -114,11 +123,11 @@ const GhostTutorialPanel = ({ ghostTutorial, stepSummaries = [], totalNodes, sho
 
             {stepSummaries.length > 0 && (
                 <div className="ghost-tutorial-steps">
-                    <h4 className="ghost-tutorial-steps-title">Recent ghost steps</h4>
+                    <h4 className="ghost-tutorial-steps-title">{t('Recent ghost steps','Son adımlar')}</h4>
                     <ol className="ghost-tutorial-step-list" reversed>
                         {stepSummaries.map(entry => (
                             <li key={`${entry.step}-${entry.label}`}>
-                                <span className="ghost-tutorial-step-num">Step {entry.step}</span>
+                                <span className="ghost-tutorial-step-num">{t('Step','Adım')} {entry.step}</span>
                                 <span className="ghost-tutorial-step-label">{entry.label}</span>
                             </li>
                         ))}

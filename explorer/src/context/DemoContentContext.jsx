@@ -1,8 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
+import { useLocale } from '../i18n/locale';
+import { turkishLesson, turkishQuestions } from '../i18n/demo';
+
 const DemoContentContext = createContext(null);
 
 export function DemoContentProvider({ children }) {
+  const {language}=useLocale();
   const [content, setContent] = useState(null);
 
   const setDemoContent = useCallback((next) => {
@@ -13,18 +17,18 @@ export function DemoContentProvider({ children }) {
   const getBakedExplanation = useCallback(
     (nodeId, level) => {
       const entry = content?.explanations?.[nodeId];
-      const detail = entry?.levels?.[level];
+      const detail = (language==='tr' && turkishLesson(nodeId,level)) || entry?.levels?.[level];
       if (!entry || !detail) {
         return null;
       }
       return { node_id: nodeId, explanation: detail, snippet: entry.snippet ?? '' };
     },
-    [content]
+    [content,language]
   );
 
   const getCannedChats = useCallback(
-    (nodeId) => (content?.chat ?? []).filter((c) => c.nodeId === nodeId),
-    [content]
+    (nodeId) => language==='tr' && content ? turkishQuestions(nodeId) : (content?.chat ?? []).filter((c) => c.nodeId === nodeId),
+    [content,language]
   );
 
   const value = useMemo(
