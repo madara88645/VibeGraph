@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Compare prompt-only, graph context and context plus a skill in [Agent Lab](docs/agent-lab.md). Inspect 216 local replies, slice by task and compare matched gains, test choices, time, tokens and estimated cost. Inspect disagreements between two runs on the same trials and export paired counts in Markdown.
+- Run the fixed exercises through a personal model connection or the optional local CPU runner. Export the exact schedule for another runner and grade its replies locally. The API accepts only known exercises.
+- Try an external coding agent with a checkout starter or a brief from your own map. Read JUnit counts locally, save a private study and compare complete reports offline. English and Turkish guides cover the workflow.
 - Trace a request across files, inspect incoming calls and compare two project maps. Review changes, removed links and candidate tests with the relevant source locations.
 - Open a local snapshot or a self-contained offline HTML report. Use `snapshot`, `report`, `review` and `context` from the CLI. Compare a working tree against a local Git revision with `--base`, or two directories with `--before`.
 - Prepare a focused Markdown brief for a coding agent. Export review evidence as JSON, or follow the optional review skill.

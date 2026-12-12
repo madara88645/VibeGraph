@@ -10,7 +10,8 @@ Trace calls across files, check the tests that matter and prepare a focused brie
 <p align="center">
   <a href="README.tr.md">Türkçe</a> ·
   <a href="#try-it-in-a-minute">Quick start</a> ·
-  <a href="docs/screenshots/vibegraph-demo.mp4">39-second tour</a> ·
+  <a href="docs/screenshots/vibegraph-demo.mp4">53-second tour</a> ·
+  <a href="https://vibegraph.vercel.app/?lab=1">Agent Lab</a> ·
   <a href="docs/agents.md">Agent guide</a> ·
   <a href="tests/MANUAL_TEST_CHECKLIST.md">Test drive</a>
 </p>
@@ -37,6 +38,22 @@ Open [VibeGraph on localhost](http://127.0.0.1:8000/) or [start in Turkish](http
 4. Choose **Prepare agent context** from a symbol. Review the paths and line numbers before copying or saving the Markdown.
 
 [Home screen](docs/screenshots/Bannervibe.png) · [See the call path](docs/screenshots/05-trace.png) · [Read the example source](app/demo_project/planner.py) · [Check the test](app/demo_project/test_planner.py)
+
+## Does extra context help your agent?
+
+[Open Agent Lab](https://vibegraph.vercel.app/?lab=1) to explore **216 recorded replies from four local models**. No key, repository or installation is needed to read them.
+
+1. Choose **Checkout discount** under **Exercise**. Two files define `total`. The retail discount should change, and business pricing should stay the same.
+2. Compare **Prompt only**, **With context** and **Context + skill**. Switch the chart to **Test choice**. A model can point to the right test and still propose a broken change.
+3. Open **All matching runs** to choose two models. **Compare trial by trial** shows exactly where their answers led to different outcomes. Each condition has three repeats of each of three small tasks. These are one-reply exercises. They cannot establish how well a coding agent edits a real repository.
+
+In the Qwen2.5-Coder 7B run with prompted JSON, fixes passed **6/9 → 9/9 → 6/9** times. All three gains came from one checkout bug. With a JSON schema the same model passed 7/9 in each condition. [See the trials and limitations](docs/agent-lab.md#recorded-results).
+
+[![Agent Lab showing paired improvements, regressions, test choices and token usage](docs/screenshots/10-agent-lab.png)](https://vibegraph.vercel.app/?lab=1)
+
+**Try your own agent.** Open **My project → Fill example and download ZIP** or start from **Prepare agent context** on a symbol. Use a fresh session and a clean copy for each trial. Run the acceptance tests yourself. Record the outcomes or read JUnit XML locally. Change only the agent label to compare another tool on the same task.
+
+**Try a provider.** **Run a model** previews the exact example prompts and estimates usage. Starting a run makes 3–45 generation requests using your personal connection. Providers may charge for these calls. The [experiment guide](docs/agent-lab.md) includes the complete results, local CPU commands and limitations.
 
 ## Use it on your project
 
@@ -107,6 +124,7 @@ The bundled example has prepared answers. **Learn** suggests a reading order. **
 | --- | --- |
 | CLI, local snapshot, HTML report | The target source stays on your machine. Exports include project names, paths, symbols and relationships. Snapshots also include definition fingerprints. Review them before sharing. |
 | Browser upload | Selected sources go to the API. A ZIP is sent as a whole. Temporary files expire after one hour by default. Browser folder filters differ from Git ignore rules. |
+| Agent Lab | The examples use fixed prompts. Personal studies and JUnit reports stay in the browser. A private study file includes your instructions in plain text. Result files contain labels, scores and measurements. |
 | Live AI request | The configured API relays the relevant prompt, selected project data and key to the chosen provider. Keys are stored per provider in tab session storage. Use only a server you trust. |
 
 The browser can save a structural map and temporary source references for resuming. **Clear project** removes the browser copy. Expiry on the server runs separately. Clear provider keys in **AI Settings**. Old-style `export` output is intended for integrations and may contain extra metadata. Choose `snapshot` or `report` for sharing.
@@ -121,6 +139,7 @@ Uploads default to 25 MiB total and 1 MiB per source file. Large API graphs are 
 
 ```sh
 python -m pip install -r requirements.txt
+python -m tools.build_lab --check
 python -m pytest tests/ app/demo_project -q
 cd explorer
 npm ci

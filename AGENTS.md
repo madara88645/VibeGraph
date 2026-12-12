@@ -49,4 +49,5 @@ See `README.md` and `.github/workflows/ci.yml` for canonical commands. Quick ref
 - The frontend uses `npm` (lockfile: `explorer/package-lock.json`). Use `npm ci` for deterministic installs.
 - The optional server fallback needs both `OPENROUTER_API_KEY` and `ALLOW_SERVER_FALLBACK_KEY=true`. Restart the API after editing `.env`. Never log keys or commit `.env`.
 - `explorer/public/demo_graph_data.json`, `demo_baseline.vibegraph.json` and `demo_ai_content.json` are tracked fixtures. Run `python -m tools.build_demo` to regenerate them after editing the sample. Keep user graphs out of `public/`.
+- Run `python -m tools.build_lab --check` to verify the three fixed Agent Lab briefs and trace skill. Changing exercises, prompts or grading requires fresh [measurements](docs/agent-lab.md#reproduce-a-recording). Keep model files, prompts from personal studies and raw replies out of the repository.
 - `python main.py start TARGET` serves the target map from the process. `report` creates an offline viewer. `review` and `context` use the same dependency-free graph modules as the UI.
