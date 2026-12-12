@@ -205,3 +205,52 @@ def test_checkout_example_is_reproducible_and_reloads_when_overwritten(tmp_path)
         (tmp_path / "checkout.vibegraph.json").read_text(encoding="utf-8")
     )
     assert saved["baseline"]["nodes"] and saved["nodes"]
+
+
+def test_local_cli_honors_git_rules_without_hiding_work_in_progress(tmp_path):
+    import subprocess
+    from analyst.revision import working_tree_paths
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    root = tmp_path / "project"
+    root.mkdir()
+    stored = root / "tracked.py"
+    stored.write_text("def original(): pass\n")
+    git("add", ".")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-m",
+        "initial",
+    )
+    (tmp_path / ".gitignore").write_text(
+        "tracked.py\nprivate.py\nscratch/\n", encoding="utf-8"
+    )
+    (tmp_path / "outside.py").write_text("def outside_scope(): pass\n")
+    (root / "private.py").write_text("def personal_tool(): pass\n")
+    (root / "scratch").mkdir()
+    (root / "scratch" / "notes.js").write_text("function scratch() {}")
+    (root / "new code.ts").write_text("export function useful() {}")
+    assert working_tree_paths(root) == {"tracked.py", "new code.ts"}
+    assert working_tree_paths(root / "private.py") is None
+    data = main._snapshot_data(argparse.Namespace(target=str(root), base="HEAD"))
+    assert {n["data"]["path"] for n in data["nodes"]} == {"tracked.py", "new code.ts"}
+    assert {n["data"]["path"] for n in data["baseline"]["nodes"]} == {"tracked.py"}
+    assert "personal_tool" not in json.dumps(data)
+
+
+def test_local_git_failure_never_silently_scans_ignored_files(tmp_path):
+    import pytest
+    from analyst.revision import working_tree_paths
+
+    assert working_tree_paths(tmp_path) is None
+    (tmp_path / ".git").mkdir()
+    with patch("analyst.revision.shutil.which", return_value=None):
+        with pytest.raises(SystemExit, match="Git's file list"):
+            main.local_analyzer(tmp_path)

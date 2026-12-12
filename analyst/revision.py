@@ -26,7 +26,16 @@ def _git(directory: Path, *args: str, payload: bytes | None = None) -> bytes:
         raise ValueError("Install Git to compare against a revision.")
     try:
         return subprocess.run(
-            [program, "--no-replace-objects", "-C", str(directory), *args],
+            [
+                program,
+                "--no-replace-objects",
+                "--no-optional-locks",
+                "-c",
+                "core.fsmonitor=false",
+                "-C",
+                str(directory),
+                *args,
+            ],
             input=payload,
             capture_output=True,
             check=True,
@@ -37,6 +46,35 @@ def _git(directory: Path, *args: str, payload: bytes | None = None) -> bytes:
         raise ValueError(
             "Cannot read this local Git revision. Check the repository, revision and available history."
         ) from exc
+
+
+def working_tree_paths(root: Path) -> frozenset[str] | None:
+    """Only the local CLI consults Git. Uploads never invoke Git.
+
+    Include tracked files even if a later ignore rule matches them, along
+    with new, nonignored files. Paths are relative to the selected subtree.
+    Explicitly selected single files and plain folders are unaffected.
+    """
+    if not root.is_dir() or not any(
+        (p / ".git").exists() for p in (root, *root.parents)
+    ):
+        return None
+    try:
+        raw = _git(
+            root,
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            ".",
+        )
+    except ValueError as exc:
+        raise ValueError(
+            "Cannot read Git's file list. Check the local Git installation and repository permissions."
+        ) from exc
+    return frozenset(os.fsdecode(item) for item in raw.split(b"\0") if item)
 
 
 def _copy_sources(root: Path, commit: str, out: Path) -> int:

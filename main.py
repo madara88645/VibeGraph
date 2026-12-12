@@ -8,7 +8,7 @@ import subprocess
 import webbrowser
 import sys
 from analyst.analyzer import CodeAnalyzer
-from analyst.revision import revision_snapshot
+from analyst.revision import revision_snapshot, working_tree_paths
 from analyst.exporter import GraphExporter, portable_snapshot
 from teacher.basic_reporter import BasicTeacher
 from rich.console import Console
@@ -102,11 +102,18 @@ def setup_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def local_analyzer(target):
+    try:
+        return CodeAnalyzer(include_paths=working_tree_paths(Path(target).resolve()))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
 def handle_analyze(args):
     console.print(Panel(f"[bold green]Analyzing {args.target}...[/bold green]"))
 
     # 1. Analyze
-    analyzer = CodeAnalyzer()
+    analyzer = local_analyzer(args.target)
     result = analyzer.analyze_file(args.target)
 
     if "error" in result:
@@ -131,7 +138,7 @@ def handle_export(args):
     )
 
     # 1. Analyze
-    analyzer = CodeAnalyzer()
+    analyzer = local_analyzer(args.target)
     result = analyzer.analyze_file(args.target)
 
     if "error" in result:
@@ -176,7 +183,7 @@ def _workspace_data(args, graph, incomplete):
 
 def _snapshot_data(args):
     target = Path(args.target).resolve()
-    result = CodeAnalyzer().analyze_file(str(target))
+    result = local_analyzer(target).analyze_file(str(target))
     if "error" in result:
         raise SystemExit(result["error"])
     graph = result["graph"]

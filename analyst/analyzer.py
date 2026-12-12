@@ -517,7 +517,8 @@ class CallGraphVisitor(ast.NodeVisitor):
 
 
 class CodeAnalyzer:
-    def __init__(self):
+    def __init__(self, *, include_paths: frozenset[str] | None = None):
+        self.include_paths = include_paths
         self.graph = nx.DiGraph()
         self.definitions = []
         self.errors = []
@@ -582,6 +583,11 @@ class CodeAnalyzer:
                             except ValueError:
                                 rel = dir_entry.name
                             safe = rel.replace(os.sep, "/")
+                            if (
+                                self.include_paths is not None
+                                and safe not in self.include_paths
+                            ):
+                                continue
                             try:
                                 size = dir_entry.stat().st_size
                             except OSError:
