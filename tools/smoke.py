@@ -77,6 +77,13 @@ def check_demo(page: Page, mobile: bool) -> None:
         "test_focus_duration" in report and "create_step" in report,
         "Incomplete comparison checklist",
     )
+    evidence = json.loads(download(page, page.locator(".review-downloads button").last))
+    require(
+        evidence["format"] == "vibegraph-review/1"
+        and evidence["counts"] == {"changes": 1, "callers": 4, "testCandidates": 1}
+        and evidence["testCandidates"][0]["symbol"] == "test_focus_duration",
+        "JSON export and comparison disagree",
+    )
     page.locator(".symbol-link").first.click()
     page.locator(".panel-actions .vg-button.primary").click()
     text = page.locator(".brief-dialog textarea").input_value()

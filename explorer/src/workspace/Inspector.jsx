@@ -23,7 +23,7 @@ import {
 import { useLocale, symbolTypes, languageNames } from '../i18n/locale';
 import { labelOf, pathOf, isSymbol, isTestSymbol } from './graph';
 import { download } from './snapshot';
-import { reviewChecklist } from './brief';
+import { reviewChecklist, reviewDocument } from './brief';
 
 function siteLabel(data) {
   if (!data) return '';
@@ -336,11 +336,18 @@ function Compare({
   const { t, language } = useLocale();
   const partial = truncated || baseline?.meta?.truncated || baseline?.meta?.incomplete;
   const changes = review?.changes || [];
-  const save = () =>
-    download(
-      reviewChecklist(review, { name: baseline.name, depth, truncated: partial, language }),
-      'vibegraph-review.md',
-    );
+  function save(format) {
+    const options = { name: baseline.name, depth, truncated: partial, language };
+    if (format === 'json') {
+      download(
+        JSON.stringify(reviewDocument(review, options), null, 2) + '\n',
+        'vibegraph-review.json',
+        'application/json',
+      );
+    } else {
+      download(reviewChecklist(review, options), 'vibegraph-review.md');
+    }
+  }
   return (
     <>
       <h2>{t('Compare versions', 'Sürümleri karşılaştır')}</h2>
@@ -439,10 +446,20 @@ function Compare({
           ) : (
             <>
               <DepthControl depth={depth} update={update} />
-              <button className="vg-button primary wide" onClick={save}>
-                <Download size={16} />
-                {t('Save review checklist', 'Kontrol listesini indir')}
-              </button>
+              <div className="review-downloads">
+                <button className="vg-button primary" onClick={() => save('md')}>
+                  <Download size={16} />
+                  {t('Save review checklist', 'Kontrol listesini indir')}
+                </button>
+                <button
+                  className="vg-button"
+                  onClick={() => save('json')}
+                  aria-label={t('Save review as JSON', 'İncelemeyi JSON olarak indir')}
+                  title={t('Save review as JSON', 'İncelemeyi JSON olarak indir')}
+                >
+                  JSON
+                </button>
+              </div>
               {['changed', 'added', 'removed'].map((kind, i) => {
                 const group = changes.filter((change) => change.kind === kind);
                 return group.length ? (

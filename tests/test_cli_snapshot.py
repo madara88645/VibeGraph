@@ -148,6 +148,14 @@ def test_review_cli_uses_browser_engine_and_local_git(tmp_path):
         and "amount" not in result
         and str(tmp_path) not in result
     )
+    raw = run(*cli, "--format", "json")
+    assert str(tmp_path) not in raw and "amount" not in raw and "fingerprint" not in raw
+    document = json.loads(raw)
+    assert document["format"] == "vibegraph-review/1"
+    assert document["counts"] == {"changes": 1, "callers": 2, "testCandidates": 1}
+    assert document["changes"][0]["path"] == "store/pricing.py"
+    assert document["callers"][0]["evidence"]["lines"] == [5]
+    assert document["testCandidates"][0]["symbol"] == "test_threshold"
     outfile = tmp_path / "new" / "review.md"
     run(*cli, "--base", "HEAD", "--lang", "tr", "--depth", "1", "--out", str(outfile))
     turkish = outfile.read_text(encoding="utf-8")

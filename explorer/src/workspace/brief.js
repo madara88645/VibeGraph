@@ -260,3 +260,50 @@ export function reviewChecklist(
   );
   return lines.join('\n') + '\n';
 }
+
+// A stable, source-free interchange format. Never serialize index entries
+// directly. They may carry server handles, private docs or UI-only state.
+export function reviewDocument(review, { name, depth, truncated }) {
+  const location = (node) => ({
+    symbol: labelOf(node),
+    path: pathOf(node),
+    line: node.data.lineno || null,
+    type: node.data.type,
+  });
+  const evidence = (data) => {
+    const jsx = data?.kind === 'renders';
+    return { kind: jsx ? 'renders' : 'calls', lines: (jsx ? data.render_sites : data?.call_sites) || [] };
+  };
+  const link = ({ node, data }) => ({ target: location(node), ...evidence(data) });
+  const { changes, callers, tests, missingFingerprint, includeRenders, unrelated } = review;
+  return {
+    format: 'vibegraph-review/1',
+    analysis: 'static',
+    baseline: name,
+    depth,
+    includesJsx: !!includeRenders,
+    warnings: [
+      truncated && 'partial_graph',
+      missingFingerprint && 'missing_fingerprints',
+      unrelated && 'no_shared_symbols',
+    ].filter(Boolean),
+    counts: { changes: changes.length, callers: callers.length, testCandidates: tests.length },
+    changes: changes.map(({ node, kind, code, addedLinks = [], removedLinks = [] }) => ({
+      ...location(node),
+      kind,
+      definitionChanged: !!code,
+      linksAdded: addedLinks.map(link),
+      linksRemoved: removedLinks.map(link),
+    })),
+    callers: callers.map(({ node, level, previous, via, data }) => ({
+      ...location(node),
+      distance: level,
+      evidence: {
+        version: previous ? 'baseline' : 'current',
+        target: location(via),
+        ...evidence(data),
+      },
+    })),
+    testCandidates: tests.map(location),
+  };
+}

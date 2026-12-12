@@ -26,7 +26,15 @@ def setup_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="VibeGraph • code explorer")
     parser.add_argument(
         "command",
-        choices=["analyze", "export", "snapshot", "report", "review", "start"],
+        choices=[
+            "analyze",
+            "export",
+            "snapshot",
+            "report",
+            "review",
+            "context",
+            "start",
+        ],
         help="Command to run",
     )
     parser.add_argument(
@@ -37,7 +45,7 @@ def setup_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--out",
-        help="Output file for export, snapshot, report or review",
+        help="Output file for export, snapshot, report, review or context",
     )
     parser.add_argument(
         "--no-browser",
@@ -63,10 +71,33 @@ def setup_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--include-jsx",
         action="store_true",
-        help="Include JSX component use sites in the review",
+        help="Include JSX component use sites in review or context",
     )
     parser.add_argument(
-        "--lang", choices=["en", "tr"], help="Review language (default en)"
+        "--lang",
+        choices=["en", "tr"],
+        help="Output language for review or context (default en)",
+    )
+    parser.add_argument(
+        "--format", choices=["md", "json"], help="Review format (default md)"
+    )
+    parser.add_argument(
+        "--symbol", help="Focus for context, e.g. Cart.total or store/cart.py:20"
+    )
+    parser.add_argument(
+        "--task",
+        choices=["change", "debug", "explain"],
+        help="Context task (default change)",
+    )
+    parser.add_argument(
+        "--goal",
+        help="Optional task description for the context (up to 480 characters)",
+    )
+    parser.add_argument(
+        "--budget",
+        type=int,
+        choices=[500, 1000, 2000, 4000],
+        help="Approximate token budget for context (default 1000)",
     )
     return parser
 
@@ -184,36 +215,51 @@ def handle_report(args):
     )
 
 
-def handle_review(args):
+def handle_agent_export(args):
     node = shutil.which("node")
     if not node:
-        raise SystemExit("Install Node.js to run reviews. No npm install is required.")
-    args.base = args.base or "HEAD"
-    pair = _snapshot_data(args)
+        raise SystemExit(
+            "Install Node.js to run review or context. No npm install is required."
+        )
+    if args.command == "review":
+        args.base = args.base or "HEAD"
+    project = _snapshot_data(args)
+    options = {
+        "command": args.command,
+        "language": args.lang or "en",
+        "depth": args.depth or 3,
+        "jsx": args.include_jsx,
+        "format": args.format or "md",
+        "task": args.task or "change",
+        "goal": args.goal or "",
+        "symbol": (args.symbol or "").strip(),
+        "budget": args.budget or 1000,
+    }
+    payload = json.dumps({"project": project, "options": options}, ensure_ascii=False)
     try:
         result = subprocess.run(
-            [
-                node,
-                str(ROOT / "tools" / "review.mjs"),
-                args.lang or "en",
-                str(args.depth or 3),
-                "jsx" if args.include_jsx else "calls",
-            ],
-            input=json.dumps(pair, ensure_ascii=False).encode("utf-8"),
+            [node, str(ROOT / "tools" / "agent.mjs")],
+            input=payload.encode("utf-8"),
             capture_output=True,
             check=True,
             timeout=60,
             cwd=ROOT,
         )
     except (OSError, subprocess.SubprocessError) as exc:
+        if (
+            isinstance(exc, subprocess.CalledProcessError)
+            and exc.returncode == 2
+            and exc.stderr
+        ):
+            raise SystemExit(exc.stderr.decode("utf-8", errors="replace")) from exc
         raise SystemExit(
-            "Cannot build this review. Check the directory, map limits and Node.js version."
+            f"Cannot build the {args.command}. Check the directory, map limits and Node.js version."
         ) from exc
     if args.out:
         path = Path(args.out)
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_bytes(result.stdout)
-        console.print(f"Saved the review to {path}", markup=False)
+        console.print(f"Saved the {args.command} to {path}", markup=False)
     else:
         sys.stdout.write(result.stdout.decode("utf-8"))
 
@@ -269,14 +315,25 @@ def main():
         parser.error("--base is available with snapshot, report, review and start.")
     if args.rebuild is True and args.command != "report":
         parser.error("--rebuild is available with report.")
-    if args.command != "review" and (args.depth or args.lang or args.include_jsx):
+    if args.command != "review" and (args.depth or args.format):
+        parser.error("--depth and --format are only available with review.")
+    if args.command not in {"review", "context"} and (args.lang or args.include_jsx):
+        parser.error("--lang and --include-jsx are available with review and context.")
+    if args.command == "context":
+        if not args.symbol or not args.symbol.strip():
+            parser.error("context needs --symbol NAME or --symbol PATH:LINE.")
+        if len(args.goal or "") > 480:
+            parser.error("--goal must be 480 characters or fewer.")
+    elif any(
+        value is not None for value in (args.symbol, args.task, args.budget, args.goal)
+    ):
         parser.error(
-            "--depth, --lang and --include-jsx are only available with review."
+            "--symbol, --task, --goal and --budget are only available with context."
         )
     if args.no_browser and args.command != "start":
         parser.error("--no-browser is available with start.")
-    if args.command == "review":
-        handle_review(args)
+    if args.command in {"review", "context"}:
+        handle_agent_export(args)
     elif args.command == "report":
         handle_report(args)
     elif args.command == "analyze":

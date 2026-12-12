@@ -3,7 +3,7 @@ import graph from '../../public/demo_graph_data.json';
 import baseline from '../../public/demo_baseline.vibegraph.json';
 import { indexGraph, isTestSymbol, selectView } from './graph';
 import { makeSnapshot, parseSnapshot, reviewChanges } from './snapshot';
-import { reviewChecklist } from './brief';
+import { reviewChecklist, reviewDocument } from './brief';
 
 describe('change review', () => {
   const index = indexGraph(graph.nodes, graph.edges);
@@ -32,6 +32,21 @@ describe('change review', () => {
     expect(tr).toContain('test_focus_duration');
     expect(tr).not.toContain('app/demo_project');
     expect(en).not.toContain('return');
+  });
+  it('exports stable comparison evidence without any private node data', () => {
+    const data = reviewDocument(review, { name: 'v1', depth: 3, truncated: true });
+    expect(data.format).toBe('vibegraph-review/1');
+    expect(data.warnings).toEqual(['partial_graph']);
+    expect(data.counts).toEqual({ changes: 1, callers: 4, testCandidates: 1 });
+    expect(data.testCandidates[0].symbol).toBe('test_focus_duration');
+    const caller = data.callers.find((item) => item.symbol === 'test_focus_duration');
+    expect(caller.evidence).toMatchObject({
+      target: { symbol: 'create_step' },
+      kind: 'calls',
+      lines: [5, 7],
+      version: 'current',
+    });
+    expect(JSON.stringify(data)).not.toMatch(/fingerprint|docstring|app\/demo_project/);
   });
   it('validates both parts of a git pair and does not allow nested comparisons', () => {
     const current = makeSnapshot(index, 'demo');
@@ -74,7 +89,11 @@ describe('change review', () => {
     expect(changes.map((c) => c.kind)).toEqual(['changed', 'added', 'removed']);
     expect(callers.map((c) => c.node.id)).toEqual(['test_it']);
     expect(changes[0].removedLinks[0].node.id).toBe('old');
-    const markdown = reviewChecklist(reviewChanges(old, next), { name: 'before', depth: 3 });
+    const pair = reviewChanges(old, next);
+    const document = reviewDocument(pair, { name: 'before', depth: 3 });
+    expect(document.changes[0].linksRemoved[0].target.path).toBe('old.py');
+    expect(document.changes[0].linksAdded).toEqual([]);
+    const markdown = reviewChecklist(pair, { name: 'before', depth: 3 });
     expect(markdown).toContain('− `old` · `old.py`');
   });
   it('reports a relink to a namesake, even if the caller itself did not change', () => {

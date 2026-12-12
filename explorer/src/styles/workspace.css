@@ -583,6 +583,19 @@
   font: 430 12px var(--font-mono);
   color: var(--vg-muted);
 }
+.review-downloads {
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.review-downloads .primary {
+  flex: 1 0 auto;
+}
+.review-downloads .vg-button {
+  min-height: 38px;
+  padding-inline: 10px;
+}
 .panel-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
