@@ -1,6 +1,6 @@
 // Reuse the browser engines from the CLI without installing any npm packages.
 // Only the portable graph is fed over stdin, never the project's source text.
-import { readFileSync } from 'node:fs';
+import { json } from 'node:stream/consumers';
 import { parseSnapshot, reviewChanges } from '../explorer/src/workspace/snapshot.js';
 import { indexGraph, labelOf, pathOf } from '../explorer/src/workspace/graph.js';
 import { buildBrief, reviewChecklist, reviewDocument } from '../explorer/src/workspace/brief.js';
@@ -26,7 +26,7 @@ function resolveFocus(symbols, query) {
   return matches.filter((node) => span(node) === shortest);
 }
 
-const { project: raw, options } = JSON.parse(readFileSync(0, 'utf8'));
+const { project: raw, options } = await json(process.stdin);
 const { baseline, nodes, edges, meta } = parseSnapshot(JSON.stringify(raw));
 const index = indexGraph(nodes, edges, options.jsx);
 const truncated = [meta, baseline?.meta].some((value) => value?.truncated || value?.incomplete);
