@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, FileText, X } from 'lucide-react';
+import { Check, Copy, Download, FileText, FlaskConical, X } from 'lucide-react';
 import { useLocale } from '../i18n/locale';
 import { buildBrief } from './brief';
 import { download } from './snapshot';
 
-export default function BriefDialog({ index, anchor, route, truncated, onClose }) {
+export default function BriefDialog({ index, anchor, route, truncated, onClose, onCompare }) {
   const { t, language } = useLocale();
   const [task, setTask] = useState('change');
   const [goal, setGoal] = useState('');
@@ -93,6 +93,19 @@ export default function BriefDialog({ index, anchor, route, truncated, onClose }
           {brief.count} {t(brief.count === 1 ? 'symbol' : 'symbols', 'sembol')} · ~{brief.estimate}{' '}
           {t('tokens at 4 characters per token', 'token (token başına 4 karakter)')}
         </small>
+        {onCompare && (
+          <button
+            className="text-btn brief-lab"
+            type="button"
+            onClick={() => {
+              const context = buildBrief(index, anchor, { task, budget, route, truncated, language });
+              onCompare({ context: context.text, goal: goal.trim() });
+            }}
+          >
+            <FlaskConical size={15} />
+            {t('Compare this context in Agent Lab', 'Bu bağlamı Agent Lab’de karşılaştır')}
+          </button>
+        )}
         <div className="brief-actions">
           <small role="status">
             {notice === 'selected'

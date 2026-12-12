@@ -1,0 +1,457 @@
+{
+  "format": "vibegraph-lab/1",
+  "revision": "fbb72de57de810b1",
+  "provider": "local",
+  "model": "Granite-4.0-1B Q4_K_M",
+  "cases": [
+    "checkout",
+    "export",
+    "reminder"
+  ],
+  "repeats": 3,
+  "seed": 41,
+  "rows": [
+    {
+      "caseId": "reminder",
+      "mode": "brief",
+      "round": 1,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 30,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 6893,
+      "inputTokens": 481,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "reminder",
+      "mode": "prompt",
+      "round": 1,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 100,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 5185,
+      "inputTokens": 340,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "reminder",
+      "mode": "skill",
+      "round": 1,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 48,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 10185,
+      "inputTokens": 702,
+      "outputTokens": 31
+    },
+    {
+      "caseId": "checkout",
+      "mode": "skill",
+      "round": 1,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 9527,
+      "inputTokens": 668,
+      "outputTokens": 33
+    },
+    {
+      "caseId": "checkout",
+      "mode": "brief",
+      "round": 1,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 6308,
+      "inputTokens": 447,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "checkout",
+      "mode": "prompt",
+      "round": 1,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 4960,
+      "inputTokens": 328,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "prompt",
+      "round": 1,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 5021,
+      "inputTokens": 321,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "skill",
+      "round": 1,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 9291,
+      "inputTokens": 680,
+      "outputTokens": 31
+    },
+    {
+      "caseId": "export",
+      "mode": "brief",
+      "round": 1,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 6273,
+      "inputTokens": 459,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "checkout",
+      "mode": "prompt",
+      "round": 2,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 4887,
+      "inputTokens": 328,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "checkout",
+      "mode": "skill",
+      "round": 2,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 9201,
+      "inputTokens": 668,
+      "outputTokens": 33
+    },
+    {
+      "caseId": "checkout",
+      "mode": "brief",
+      "round": 2,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 5980,
+      "inputTokens": 447,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "brief",
+      "round": 2,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 6277,
+      "inputTokens": 459,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "prompt",
+      "round": 2,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 5065,
+      "inputTokens": 321,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "skill",
+      "round": 2,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 9608,
+      "inputTokens": 680,
+      "outputTokens": 31
+    },
+    {
+      "caseId": "reminder",
+      "mode": "skill",
+      "round": 2,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 48,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 10130,
+      "inputTokens": 702,
+      "outputTokens": 36
+    },
+    {
+      "caseId": "reminder",
+      "mode": "brief",
+      "round": 2,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 100,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 6561,
+      "inputTokens": 481,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "reminder",
+      "mode": "prompt",
+      "round": 2,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 30,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 5218,
+      "inputTokens": 340,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "skill",
+      "round": 3,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 9587,
+      "inputTokens": 680,
+      "outputTokens": 31
+    },
+    {
+      "caseId": "export",
+      "mode": "brief",
+      "round": 3,
+      "edit": {
+        "file": "exports/batch.py",
+        "value": 20,
+        "test": "tests/test_download.py"
+      },
+      "checks": 4,
+      "fileOk": true,
+      "testOk": true,
+      "elapsedMs": 6612,
+      "inputTokens": 459,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "export",
+      "mode": "prompt",
+      "round": 3,
+      "edit": {
+        "file": "exports/paging.py",
+        "value": 20,
+        "test": "tests/test_preview.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 4995,
+      "inputTokens": 321,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "reminder",
+      "mode": "prompt",
+      "round": 3,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 30,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 5331,
+      "inputTokens": 340,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "reminder",
+      "mode": "skill",
+      "round": 3,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 48,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 9710,
+      "inputTokens": 702,
+      "outputTokens": 32
+    },
+    {
+      "caseId": "reminder",
+      "mode": "brief",
+      "round": 3,
+      "edit": {
+        "file": "notify/billing.py",
+        "value": 100,
+        "test": "tests/test_routes.py"
+      },
+      "checks": 0,
+      "fileOk": false,
+      "testOk": false,
+      "elapsedMs": 6628,
+      "inputTokens": 481,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "checkout",
+      "mode": "brief",
+      "round": 3,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 5980,
+      "inputTokens": 447,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "checkout",
+      "mode": "prompt",
+      "round": 3,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 4886,
+      "inputTokens": 328,
+      "outputTokens": 25
+    },
+    {
+      "caseId": "checkout",
+      "mode": "skill",
+      "round": 3,
+      "edit": {
+        "file": "store/trade.py",
+        "value": 200,
+        "test": "tests/test_checkout.py"
+      },
+      "checks": 1,
+      "fileOk": false,
+      "testOk": true,
+      "elapsedMs": 9030,
+      "inputTokens": 668,
+      "outputTokens": 33
+    }
+  ],
+  "decoding": "schema",
+  "runner": {
+    "threads": 3,
+    "contextSize": 2048,
+    "maxTokens": 160,
+    "temperature": 0.2,
+    "topP": 0.95,
+    "nodeLlamaCpp": "3.22.4"
+  },
+  "ggufSha256": "22ec0f9cc99a90185312de3c882c84e7bd6789bdd050389844380a01a831d7f1"
+}

@@ -18,12 +18,33 @@ def _catalog(data: dict) -> bool:
     )
 
 
+def _lab(data: dict) -> bool:
+    # A split UI/API deployment can pass health checks but still return a
+    # stale catalog. Only inspect public metadata, never trigger a trial.
+    revision = data["revision"]
+    tasks = [task["id"] for task in data["tasks"]]
+    return (
+        bool(revision and tasks and data["skill"] and data["starter"]["zip"])
+        and all(task in data["rubric"] for task in tasks)
+        and bool(data["recordings"])
+        and all(
+            run["revision"] == revision
+            and run["cases"] == tasks
+            and type(run["repeats"]) is int
+            and run["repeats"] > 0
+            and len(run["rows"]) == len(tasks) * run["repeats"] * 3
+            for run in data["recordings"]
+        )
+    )
+
+
 def verify(client: httpx.Client) -> bool:
     passed = True
     for route, check in [
         ("health", lambda data: data["status"] == "ok"),
         ("languages", _languages),
         ("ai-config", _catalog),
+        ("lab", _lab),
     ]:
         path = f"/api/{route}"
         try:

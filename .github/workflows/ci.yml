@@ -124,6 +124,7 @@ jobs:
           HOST: "127.0.0.1"
           PORT: "8000"
         run: |
+          python -m tools.build_lab --check
           python -m pytest tests/test_cli_snapshot.py tests/test_agent_cli.py -q
           python serve.py > "$RUNNER_TEMP/vibegraph.log" 2>&1 &
           server_pid=$!

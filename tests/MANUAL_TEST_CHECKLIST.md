@@ -45,6 +45,16 @@ python main.py review ../vg-example/after/checkout --before ../vg-example/before
 
 ![Checkout comparison showing the one pricing change, checkout and the test](../docs/screenshots/09-checkout.png)
 
+## Compare agent instructions
+
+1. Open **Agent Lab → Results**. The recordings require no key. Expect eight runs in two response groups. Open **All matching runs** and switch to **Test choice**. Confirm the chart and table agree. On a phone use **Filters & export**.
+2. Select **Checkout discount**, inspect the individual trials and compare a prompted run with the schema version of the same model. Look for the response format warning. In **Compare trial by trial**, A only, B only, both and neither should sum to three for each condition. Check both outcomes. The list of differences should match the A only and B only counts. **Inspect prompts** should show the checkout exercise. Viewing a prompt should send no generation request.
+3. Download JSON, then import it again. An imported report is identified as such. Try an incomplete copy with one row removed. Expect an error and no replacement of the existing run.
+4. In **My project** download the example, extract a fresh copy and run `python -B check.py` from `checkout-lab`. Two checks should fail. Attach `results.xml` to the first trial. The form should prevent marking that outcome as a pass.
+5. Save the first observation. Use **Save progress → Save private file**. Discard the partial run and open that private file from the study panel. Review the text before resuming. Expect trial two with the same instructions as before.
+6. For a manual control, change `LIMIT` in `store/pricing.py` to `100` in a clean copy of this **Agent Lab** exercise. Keep `store/trade.py` unchanged. All four checks should pass. Label these observations as a manual rehearsal if you record them. Do not attribute them to an agent.
+7. In **Run a model**, check the three example previews, repeat count and estimated usage. Leave **Run** untouched unless you intend to use the provider. For a real comparison follow [the experiment guide](../docs/agent-lab.md).
+
 ## More checks
 
 | Action | Expected observation |
@@ -80,6 +90,14 @@ python verify_backend.py --url http://127.0.0.1:8000
 python -m tools.smoke --url http://127.0.0.1:8000
 ```
 
-Use `--only desktop`, `--only mobile`, `--only project` or `--only offline` to reproduce one scenario. The offline case loads the HTML into a disconnected Chromium page. Separately double-click the HTML on your own desktop to check local-file handling. Browser policies can restrict local files.
+Use `--only desktop`, `--only mobile`, `--only project`, `--only lab` or `--only offline` to reproduce one scenario. The default engine is Chromium. After installing the corresponding Playwright browsers and system libraries, the same suite accepts `--browser firefox` or `--browser webkit`.
+
+```sh
+python -m playwright install firefox webkit
+python -m tools.smoke --browser firefox
+python -m tools.smoke --browser webkit
+```
+
+The offline case loads the HTML into a disconnected browser page. It checks for outgoing requests, saves and restores a private study and records JUnit results. The live model case uses intercepted requests with synthetic credentials and verifies that restoring a paused run cannot start generation on its own. Separately double-click the HTML on your own desktop to check local-file handling. Browser policies can restrict local files.
 
 For account-specific testing, use the [provider guide](../docs/providers.md). A live generation may cost money. The automated suite does not validate account balances, remote service uptime or the quality of a live model's answer.

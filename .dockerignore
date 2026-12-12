@@ -24,3 +24,11 @@ explorer/dist-offline
 **/__pycache__
 *.vibegraph.html
 explorer/public/graph_data.json
+
+# Keep local model weights and personal Agent Lab downloads out of releases.
+**/*.gguf
+**/vibegraph-private-study*.json
+**/vibegraph-progress*.json
+**/vibegraph-lab*.json
+**/vibegraph-lab*.md
+**/checkout-lab*.zip

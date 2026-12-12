@@ -34,13 +34,19 @@ A person returning to a repository needs a starting point, evidence for how two 
 
 Repeat the first three with the [manual checklist](../tests/MANUAL_TEST_CHECKLIST.md). Run `python -m pytest tests/test_project_linker.py tests/test_cli_snapshot.py tests/test_agent_cli.py` for the corresponding automated contracts.
 
+## Measuring the value of context
+
+[Agent Lab](agent-lab.md) implements the first controlled comparison of the brief and trace skill. Its [protocol](agent-lab.md#how-scoring-works) keeps source files and tasks constant, rotates the order of conditions and separates behavioral success from test selection. The [recordings](../app/lab/samples) let readers check individual trial outcomes without a provider account. A second set of runs applies an output schema to separate formatting trouble from poor edit choices.
+
+The [SWE-bench evaluation guide](https://www.swebench.com/SWE-bench/guides/evaluation/) motivates testing a proposed change against behavior in a controlled environment. Our built-in numeric exercises measure a much smaller capability. External agent studies instead use the user's acceptance tests and fresh copies. Their self-reported observations stay separate from the built-in measurements.
+
 ## Where to invest next
 
 The following are proposals. Their value should be tested before adding more controls.
 
 1. **Validate candidate tests with coverage.** Import an existing coverage.py JSON or Istanbul report locally. Mark a test as observed only when the artifact records per-test execution at the matching revision. Start with checkout, where the failure is known. Track false positives and missed failures against held-out changes.
 2. **Improve unresolved edges with language tooling.** Compare the static results with TypeScript compiler references and Python language-server results for re-exports, inheritance, decorators and dynamic imports. Show evidence and disagreement per edge. Keep the fast parser available when dependencies are absent.
-3. **Measure context usefulness.** For the same fixed revisions and task prompts, compare a bare request, a VibeGraph brief and a brief plus the review skill. Keep model, tools, time allowance and evaluation tests constant. Randomize order, repeat runs and score passing behavior, incorrect files touched, input tokens, elapsed time and cost. Report variation and failure examples. A shorter prompt alone does not establish better performance.
+3. **Validate multi-file changes on held-out projects.** Extend the current controlled exercises with independently maintained acceptance tests, specific repository revisions and varied failure modes. Use isolated environments for reviewed patches. Publish paired outcomes per task and distinguish session effects from genuinely different tasks.
 4. **Refresh a local working tree incrementally.** Invalidate changed files and their import dependents. Compare each incremental result against a full rebuild across file moves and deletes. Ship only after the symbol and call sets agree.
 5. **Add a review surface for teams.** A local editor action or a private CI artifact could open the same comparison at a specific symbol. Evaluate whether reviewers reach the correct definition and test faster. Publishing a repository map needs an explicit audience decision.
 

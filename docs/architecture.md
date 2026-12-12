@@ -55,6 +55,16 @@
 
 Snapshots retain metadata that may be confidential. The browser's resume record for an upload is separate. It retains the temporary source handle but excludes docstrings and source content. Clearing the project removes the local record. It does not force server cleanup.
 
+## Agent Lab
+
+- [Tasks](../app/lab/tasks.py) own the tiny source fixtures and their independent behavioral probes. [Build lab](../tools/build_lab.py) uses the analyzer and the same context command as the CLI. The trace skill and generated briefs are checked in for the API image, which needs no Node runtime.
+- The [engine](../app/lab/engine.py) hashes the exercise text, inputs, answer targets and expected outcomes. It builds an ordered prompt schedule and grades only bounded choices. For offline verification it compresses the probes into intervals of integer values with the same score. The rubric stays out of model messages. A scoring rule change requires a protocol revision and fresh recordings.
+- The [browser workspace](../explorer/src/lab/AgentLab.jsx) loads on demand. It reads a fixed catalog over HTTP or from the offline report, validates completed reports and recomputes grades before comparison. The scheduler in [experiment.js](../explorer/src/lab/experiment.js) follows the Python schedule. Cross-language tests compare both with the recorded rows. [Trial comparisons](../explorer/src/lab/PairedTrials.jsx) match two complete runs by task, repeat and condition and show disagreements separately for success and test choice.
+- One live trial is one request for a built-in exercise. Only the server constructs messages. No task input, endpoint, code path or credential comes from an imported report. The client holds the partial series and handles pause and resume. The [optional CPU runner](../tools/agent_lab.py) is independent of web services.
+- External-agent work takes place in a clean copy controlled by the user. [JUnit parsing](../explorer/src/lab/junit.js) and [private checkpoints](../explorer/src/lab/study.js) stay in the browser. A private file contains instructions and completed trials. A result contains labels, a local study identifier and observations. The identifier prevents accidental mismatches. It is not a digital signature.
+
+[Verify the API](../verify_backend.py) with GET requests only. It checks service health, languages, provider discovery and whether the published trials match the exercise catalog. Read the [protocol, measurements and limitations](agent-lab.md) before interpreting the charts.
+
 ## API lifecycle
 
 [create_app](../app/__init__.py) assembles routes, rate limits, CORS, response headers and startup cleanup. [Upload handling](../app/routers/upload.py) limits reads, checks names and ZIP entries, and schedules expiry. Default retention is 3,600 seconds with a 300-second periodic sweep. A deployment with multiple hosts must keep subsequent source requests on a host where the temporary upload exists.
@@ -65,6 +75,8 @@ Snapshots retain metadata that may be confidential. The browser's resume record 
 | `POST /upload-project`, `POST /snippet` | Build a map and inspect a permitted snippet |
 | `GET /ai-config`, `POST /ai-check` | Discover approved models and check catalog access |
 | `POST /explain`, `POST /chat`, `POST /chat/stream` | Focused explanations and chat, with server-sent events for streaming |
+| `GET /lab` | Fixed exercises, starter archive, output allowances, scoring intervals and published results |
+| `POST /lab/trial` | One opt-in inference with a personal provider or enabled Ollama. Returns a normalized choice and metrics. |
 | `POST /learning-path`, `POST /ghost-narrate` | Reading order, optional refinement and step narration |
 
 The [provider catalog](../app/ai_models.py) and [request dependencies](../app/dependencies.py) constrain destinations and model choices. [Transport](../teacher/transport.py) adapts protocol options and normalizes errors. The graph stays useful if the provider is absent or unavailable. See [learning path quality](learning_path_quality.md) and [AI data handling](providers.md).

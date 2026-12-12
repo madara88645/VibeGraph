@@ -36,6 +36,7 @@ import BriefDialog from './workspace/BriefDialog';
 import { CANVAS_LIMIT, indexGraph, isSymbol, selectView, traverse } from './workspace/graph';
 import { makeSnapshot, download, readSnapshot, parseSnapshot } from './workspace/snapshot';
 
+const AgentLab = React.lazy(() => import('./lab/AgentLab'));
 const GraphViewer = React.lazy(() => import('./components/GraphViewer'));
 const INITIAL = { mode: 'map', depth: 3, page: 0, references: false, anchor: null, destination: null };
 const narrow = () => window.matchMedia?.('(max-width: 960px)').matches;
@@ -56,6 +57,11 @@ function AppInner() {
   const [view, setView] = useState(INITIAL);
   const [baseline, setBaseline] = useState(null);
   const [brief, setBrief] = useState(null);
+  const [lab, setLab] = useState(() =>
+    new URLSearchParams(window.location.search).get('lab') === '1' ? { open: true, serial: 0 } : null,
+  );
+  const [labBusy, setLabBusy] = useState(false);
+  const inLab = !!lab?.open;
   const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showRunner, setShowRunner] = useState(false);
@@ -151,7 +157,15 @@ function AppInner() {
     const escape = (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || !hasGraph || !narrow()) return;
       if (event.target?.closest?.('dialog, input, textarea, select, [role="dialog"]')) return;
-      if (brief || ai.modal.isOpen || !explanationDismissed || learningPathOpen || codePanelOpen || chatOpen)
+      if (
+        inLab ||
+        brief ||
+        ai.modal.isOpen ||
+        !explanationDismissed ||
+        learningPathOpen ||
+        codePanelOpen ||
+        chatOpen
+      )
         return;
       if (sidebarOpen) setSidebarOpen(false);
       else if (panelOpen) setPanelOpen(false);
@@ -160,6 +174,7 @@ function AppInner() {
     return () => window.removeEventListener('keydown', escape);
   }, [
     ai.modal.isOpen,
+    inLab,
     brief,
     chatOpen,
     codePanelOpen,
@@ -402,7 +417,21 @@ function AppInner() {
     hideExtras();
     setHome(true);
   };
+  const changeLab = (open, entry) => {
+    if (labBusy) return;
+    if (open) {
+      hideExtras();
+    }
+    setLab((prev) => ({ open, entry: entry || prev?.entry, serial: (prev?.serial || 0) + Number(!!entry) }));
+    if (!offline) {
+      const url = new URL(window.location.href);
+      if (open) url.searchParams.set('lab', '1');
+      else url.searchParams.delete('lab');
+      history.replaceState(history.state, '', url);
+    }
+  };
   const clearProject = () => {
+    setLab(null);
     clearDemoContent();
     setBaseline(null);
     onUploadSuccess({ nodes: [], edges: [] });
@@ -410,12 +439,12 @@ function AppInner() {
 
   return (
     <div
-      className={`app-shell ${hasGraph ? 'with-project' : 'at-home'}${panelOpen ? ' inspector-visible' : ''}${showRunner ? ' runner-visible' : ''}${showExplanation ? ' explaining' : ''}${chatOpen ? ' chatting' : ''}${codePanelOpen ? ' reading-code' : ''}`}
+      className={`app-shell ${hasGraph && !inLab ? 'with-project' : 'at-home'}${inLab ? ' lab-open' : ''}${panelOpen ? ' inspector-visible' : ''}${showRunner ? ' runner-visible' : ''}${showExplanation ? ' explaining' : ''}${chatOpen ? ' chatting' : ''}${codePanelOpen ? ' reading-code' : ''}`}
     >
       <TopBar
         {...{
           uploadRef,
-          hasGraph,
+          hasGraph: hasGraph && !inLab,
           projectName,
           demo,
           snapshot,
@@ -428,7 +457,10 @@ function AppInner() {
           toggleTheme,
           onLearn,
         }}
-        onHome={navigateHome}
+        inLab={inLab}
+        busy={labBusy}
+        onLab={() => changeLab(!inLab)}
+        onHome={inLab ? () => changeLab(false) : navigateHome}
         onImport={importFile}
         onSelect={gotoSymbol}
         learning={learningPathOpen}
@@ -442,7 +474,19 @@ function AppInner() {
         accept=".json,application/json"
         aria-label={t('Snapshot file', 'Harita dosyası')}
       />
-      {home && loaded && (
+      {lab && (
+        <React.Suspense fallback={<div role="status">{t('Loading…', 'Yükleniyor…')}</div>}>
+          <AgentLab
+            ai={ai}
+            active={inLab}
+            entry={lab.entry}
+            serial={lab.serial}
+            onBusy={setLabBusy}
+            onReturn={() => changeLab(false)}
+          />
+        </React.Suspense>
+      )}
+      {home && loaded && !inLab && (
         <div className="resume-bar">
           <button className="text-btn" onClick={() => setHome(false)}>
             <ArrowLeft size={15} />
@@ -454,281 +498,285 @@ function AppInner() {
           </button>
         </div>
       )}
-      <div className="workbench">
-        {sidebarOpen && (
-          <button
-            className="drawer-backdrop"
-            onClick={() => setSidebarOpen(false)}
-            aria-label={t('Close files', 'Dosyaları kapat')}
-          />
-        )}
-        <FileSidebar
-          key={projectRevision}
-          files={files}
-          selectedFile={view.mode === 'map' ? selectedFile : null}
-          onSelectFile={selectFile}
-          nodeStats={nodeStats}
-          totalNodeCount={allNodes.length}
-          mobileOpen={sidebarOpen}
-          fileDependencies={fileDependencies}
-          collapsed={!hasGraph || collapsed}
-          onClose={() => setSidebarOpen(false)}
-        />
-        <div className="main-area" role={hasGraph ? 'main' : undefined}>
-          {hasGraph && (
-            <h1 className="visually-hidden">
-              {projectName} · {t('Code explorer', 'Kod gezgini')}
-            </h1>
-          )}
-          {hasGraph && (
-            <ModeBar
-              view={view}
-              setMode={changeMode}
-              update={update}
-              filesOpen={narrow() ? sidebarOpen : !collapsed}
-              toggleFiles={() => (narrow() ? setSidebarOpen((v) => !v) : setCollapsed((v) => !v))}
-              list={list}
-              toggleList={() => {
-                hideExtras();
-                setPresentation(list ? 'map' : 'list');
-              }}
-              panelOpen={panelOpen}
-              togglePanel={togglePanel}
-              symbolCount={index.symbols.length}
+      {!inLab && (
+        <div className="workbench">
+          {sidebarOpen && (
+            <button
+              className="drawer-backdrop"
+              onClick={() => setSidebarOpen(false)}
+              aria-label={t('Close files', 'Dosyaları kapat')}
             />
           )}
-          {data.localError && (
-            <p role="alert" className="storage-warning">
-              {t(
-                'The local map is unavailable. Start VibeGraph from your terminal or open a snapshot.',
-                'Yerel harita açılamadı. VibeGraph’ı terminalden başlat veya kayıtlı bir harita aç.',
-              )}
-            </p>
-          )}
-          {hasGraph && data.storageWarning && (
-            <p role="status" className="storage-warning">
-              {t(
-                'Your browser could not save this project. Export a snapshot before leaving.',
-                'Tarayıcı projeyi kaydedemedi. Çıkmadan önce haritayı indir.',
-              )}
-            </p>
-          )}
-          <div className="graph-shell">
-            {hasGraph && !snapshot && (
-              <LearningPath
-                key={learningPathOpen ? 'open' : 'closed'}
-                selectedFile={selectedFile}
-                allNodes={index.symbols}
-                allNodesMap={allNodesMap}
-                allEdges={index.calls}
-                provider={ai.provider}
-                aiReady={aiContext.aiReady}
-                onSelectNode={selectLesson}
-                isOpen={learningPathOpen}
-                onToggle={() => setLearningPathOpen(false)}
-                apiKey={aiContext.aiApiKey}
-                selectedModel={effectiveModel}
+          <FileSidebar
+            key={projectRevision}
+            files={files}
+            selectedFile={view.mode === 'map' ? selectedFile : null}
+            onSelectFile={selectFile}
+            nodeStats={nodeStats}
+            totalNodeCount={allNodes.length}
+            mobileOpen={sidebarOpen}
+            fileDependencies={fileDependencies}
+            collapsed={!hasGraph || collapsed}
+            onClose={() => setSidebarOpen(false)}
+          />
+          <div className="main-area" role={hasGraph ? 'main' : undefined}>
+            {hasGraph && (
+              <h1 className="visually-hidden">
+                {projectName} · {t('Code explorer', 'Kod gezgini')}
+              </h1>
+            )}
+            {hasGraph && (
+              <ModeBar
+                view={view}
+                setMode={changeMode}
+                update={update}
+                filesOpen={narrow() ? sidebarOpen : !collapsed}
+                toggleFiles={() => (narrow() ? setSidebarOpen((v) => !v) : setCollapsed((v) => !v))}
+                list={list}
+                toggleList={() => {
+                  hideExtras();
+                  setPresentation(list ? 'map' : 'list');
+                }}
+                panelOpen={panelOpen}
+                togglePanel={togglePanel}
+                symbolCount={index.symbols.length}
               />
             )}
-            <div className="map-space">
-              <ErrorBoundary>
-                {!hasGraph ? (
-                  <Welcome
-                    onRequestUpload={() => uploadRef.current?.openModal()}
-                    onLoadDemo={handleLoadDemo}
-                    onImport={importFile}
-                    isDemoLoading={isDemoLoading}
-                  />
-                ) : list ? (
-                  <SymbolTable
-                    key={projectRevision + '-' + view.mode + '-' + selectedFile}
-                    index={index}
-                    visible={visible}
-                    onSelect={gotoSymbol}
-                    onSnapshot={exportSnapshot}
-                  />
-                ) : (
-                  <React.Suspense
-                    fallback={
-                      <div role="status" className="ep-state">
-                        {t('Preparing map…', 'Harita hazırlanıyor…')}
-                      </div>
-                    }
-                  >
-                    <GraphViewer
-                      focusId={view.mode === 'map' && selectedNode?.id}
-                      {...{ nodes, edges, graphMeta, setNodes, setEdges }}
-                      onNodeClick={selectOnCanvas}
+            {data.localError && (
+              <p role="alert" className="storage-warning">
+                {t(
+                  'The local map is unavailable. Start VibeGraph from your terminal or open a snapshot.',
+                  'Yerel harita açılamadı. VibeGraph’ı terminalden başlat veya kayıtlı bir harita aç.',
+                )}
+              </p>
+            )}
+            {hasGraph && data.storageWarning && (
+              <p role="status" className="storage-warning">
+                {t(
+                  'Your browser could not save this project. Export a snapshot before leaving.',
+                  'Tarayıcı projeyi kaydedemedi. Çıkmadan önce haritayı indir.',
+                )}
+              </p>
+            )}
+            <div className="graph-shell">
+              {hasGraph && !snapshot && (
+                <LearningPath
+                  key={learningPathOpen ? 'open' : 'closed'}
+                  selectedFile={selectedFile}
+                  allNodes={index.symbols}
+                  allNodesMap={allNodesMap}
+                  allEdges={index.calls}
+                  provider={ai.provider}
+                  aiReady={aiContext.aiReady}
+                  onSelectNode={selectLesson}
+                  isOpen={learningPathOpen}
+                  onToggle={() => setLearningPathOpen(false)}
+                  apiKey={aiContext.aiApiKey}
+                  selectedModel={effectiveModel}
+                />
+              )}
+              <div className="map-space">
+                <ErrorBoundary>
+                  {!hasGraph ? (
+                    <Welcome
+                      onLab={() => changeLab(true)}
+                      onRequestUpload={() => uploadRef.current?.openModal()}
+                      onLoadDemo={handleLoadDemo}
+                      onImport={importFile}
+                      isDemoLoading={isDemoLoading}
+                    />
+                  ) : list ? (
+                    <SymbolTable
+                      key={projectRevision + '-' + view.mode + '-' + selectedFile}
+                      index={index}
+                      visible={visible}
+                      onSelect={gotoSymbol}
                       onSnapshot={exportSnapshot}
                     />
-                  </React.Suspense>
-                )}
-              </ErrorBoundary>
-              {hasGraph && (
-                <>
-                  {!list && <Pager visible={visible} update={update} />}
-                  {showRunner && (
-                    <>
-                      <GhostTutorialPanel
-                        ghostTutorial={ghostTutorial}
-                        stepSummaries={stepSummaries}
-                        totalNodes={totalNodes}
-                        showTutorial={showTutorial}
-                        onClose={() => setShowTutorial(false)}
+                  ) : (
+                    <React.Suspense
+                      fallback={
+                        <div role="status" className="ep-state">
+                          {t('Preparing map…', 'Harita hazırlanıyor…')}
+                        </div>
+                      }
+                    >
+                      <GraphViewer
+                        focusId={view.mode === 'map' && selectedNode?.id}
+                        {...{ nodes, edges, graphMeta, setNodes, setEdges }}
+                        onNodeClick={selectOnCanvas}
+                        onSnapshot={exportSnapshot}
                       />
-
-                      {narrator.aiReady && (
-                        <GhostNarration
-                          narration={narration}
-                          isPlaying={isPlaying}
-                          onDisable={disableNarration}
+                    </React.Suspense>
+                  )}
+                </ErrorBoundary>
+                {hasGraph && (
+                  <>
+                    {!list && <Pager visible={visible} update={update} />}
+                    {showRunner && (
+                      <>
+                        <GhostTutorialPanel
+                          ghostTutorial={ghostTutorial}
+                          stepSummaries={stepSummaries}
+                          totalNodes={totalNodes}
+                          showTutorial={showTutorial}
+                          onClose={() => setShowTutorial(false)}
                         />
+
+                        {narrator.aiReady && (
+                          <GhostNarration
+                            narration={narration}
+                            isPlaying={isPlaying}
+                            onDisable={disableNarration}
+                          />
+                        )}
+                        <GhostChoices
+                          availableNextNodes={availableNextNodes}
+                          onChoose={onUserChooseNext}
+                          isPlaying={isPlaying}
+                          mode={mode}
+                        />
+                        <GhostRunSummary runSummary={runSummary} isPlaying={isPlaying} />
+                      </>
+                    )}
+                    {!snapshot && (
+                      <ErrorBoundary>
+                        <ChatDrawer
+                          key={projectRevision + modelId}
+                          provider={ai.provider}
+                          providerName={aiContext.providerName}
+                          onAuthError={aiContext.onAuthError}
+                          selectedNode={selectedNode}
+                          allNodes={allNodes}
+                          allEdges={allEdges}
+                          isOpen={chatOpen}
+                          onToggle={() => {
+                            setCodePanelOpen(false);
+                            setChatOpen((v) => !v);
+                          }}
+                          apiKey={apiKey}
+                          selectedModel={effectiveModel}
+                          aiReady={ai.aiContext.aiReady}
+                          onOpenAiSettings={ai.openAiSettings}
+                          isDemo={demo}
+                          getCannedChats={getCannedChats}
+                        />
+                      </ErrorBoundary>
+                    )}
+                  </>
+                )}
+              </div>
+              {hasGraph && !list && totalNodes > 0 && (
+                <div className="runner-bar">
+                  {showRunner && (
+                    <SimulationControls
+                      isPlaying={isPlaying}
+                      onToggle={handleToggleSimulation}
+                      onReset={onResetSimulation}
+                      stepCount={stepCount}
+                      speed={speed}
+                      onSpeedChange={setSpeed}
+                      currentLabel={currentLabel}
+                      strategy={strategy}
+                      onStrategyChange={setStrategy}
+                      mode={mode}
+                      onModeChange={setMode}
+                      visitedCount={visitedCount}
+                      totalNodes={totalNodes}
+                      showTutorial={showTutorial}
+                      onToggleTutorial={() => setShowTutorial((prev) => !prev)}
+                    />
+                  )}
+                  {showRunner && aiContext.aiReady && (
+                    <label
+                      className="narration-switch"
+                      title={t(
+                        'Sends a snippet at each step and may use API credits.',
+                        'Her adımda kod gönderir ve API kredisi harcayabilir.',
                       )}
-                      <GhostChoices
-                        availableNextNodes={availableNextNodes}
-                        onChoose={onUserChooseNext}
-                        isPlaying={isPlaying}
-                        mode={mode}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={narrateFor === modelId}
+                        onChange={(e) => (e.target.checked ? setNarrateFor(modelId) : disableNarration())}
                       />
-                      <GhostRunSummary runSummary={runSummary} isPlaying={isPlaying} />
-                    </>
+                      {t('AI per step', 'Her adımda YZ')}
+                    </label>
                   )}
-                  {!snapshot && (
-                    <ErrorBoundary>
-                      <ChatDrawer
-                        key={projectRevision + modelId}
-                        provider={ai.provider}
-                        providerName={aiContext.providerName}
-                        onAuthError={aiContext.onAuthError}
-                        selectedNode={selectedNode}
-                        allNodes={allNodes}
-                        allEdges={allEdges}
-                        isOpen={chatOpen}
-                        onToggle={() => {
-                          setCodePanelOpen(false);
-                          setChatOpen((v) => !v);
-                        }}
-                        apiKey={apiKey}
-                        selectedModel={effectiveModel}
-                        aiReady={ai.aiContext.aiReady}
-                        onOpenAiSettings={ai.openAiSettings}
-                        isDemo={demo}
-                        getCannedChats={getCannedChats}
-                      />
-                    </ErrorBoundary>
-                  )}
-                </>
+                  <button className="runner-trigger" onClick={toggleRunner} aria-expanded={showRunner}>
+                    {showRunner ? <X size={15} /> : <Play size={14} />}{' '}
+                    {showRunner ? t('Close tour', 'Turu kapat') : 'Ghost Runner'}
+                  </button>
+                </div>
               )}
             </div>
-            {hasGraph && !list && totalNodes > 0 && (
-              <div className="runner-bar">
-                {showRunner && (
-                  <SimulationControls
-                    isPlaying={isPlaying}
-                    onToggle={handleToggleSimulation}
-                    onReset={onResetSimulation}
-                    stepCount={stepCount}
-                    speed={speed}
-                    onSpeedChange={setSpeed}
-                    currentLabel={currentLabel}
-                    strategy={strategy}
-                    onStrategyChange={setStrategy}
-                    mode={mode}
-                    onModeChange={setMode}
-                    visitedCount={visitedCount}
-                    totalNodes={totalNodes}
-                    showTutorial={showTutorial}
-                    onToggleTutorial={() => setShowTutorial((prev) => !prev)}
-                  />
-                )}
-                {showRunner && aiContext.aiReady && (
-                  <label
-                    className="narration-switch"
-                    title={t(
-                      'Sends a snippet at each step and may use API credits.',
-                      'Her adımda kod gönderir ve API kredisi harcayabilir.',
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={narrateFor === modelId}
-                      onChange={(e) => (e.target.checked ? setNarrateFor(modelId) : disableNarration())}
-                    />
-                    {t('AI per step', 'Her adımda YZ')}
-                  </label>
-                )}
-                <button className="runner-trigger" onClick={toggleRunner} aria-expanded={showRunner}>
-                  {showRunner ? <X size={15} /> : <Play size={14} />}{' '}
-                  {showRunner ? t('Close tour', 'Turu kapat') : 'Ghost Runner'}
-                </button>
-              </div>
+            {hasGraph && !snapshot && (
+              <CodePanel
+                activeNode={codePanelNode}
+                isGhostRunning={isPlaying}
+                isOpen={codePanelOpen}
+                onToggle={() => {
+                  setChatOpen(false);
+                  setCodePanelOpen((prev) => !prev);
+                }}
+              />
             )}
           </div>
-          {hasGraph && !snapshot && (
-            <CodePanel
-              activeNode={codePanelNode}
-              isGhostRunning={isPlaying}
-              isOpen={codePanelOpen}
-              onToggle={() => {
-                setChatOpen(false);
-                setCodePanelOpen((prev) => !prev);
-              }}
-            />
-          )}
-        </div>
-        {hasGraph && panelOpen && (
-          <>
-            <button
-              className="inspector-backdrop"
-              aria-label={t('Return to map', 'Haritaya dön')}
-              onClick={() => (showExplanation ? setExplanationDismissed(true) : togglePanel())}
-            />
-            <Inspector
-              toggleRenders={() => {
-                setIncludeRenders((v) => !v);
-                update({ page: 0 });
-              }}
-              onTryComparison={tryComparison}
-              {...{ index, view, visible, update, baseline, snapshot, onLearn }}
-              setMode={changeMode}
-              selected={selectedNode}
-              onSelect={inspect}
-              isDemo={demo}
-              truncated={graphMeta?.truncated || graphMeta?.incomplete}
-              onBaseline={(arg) =>
-                setBaseline(arg === null ? null : makeSnapshot(index, projectName, graphMeta))
-              }
-              onRead={() => importFile(true)}
-              onClose={togglePanel}
-              onBrief={setBrief}
-              onCode={openSource}
-              onExplain={() => {
-                if (!demo && !aiContext.aiReady) {
-                  ai.openAiSettings();
-                  return;
+          {hasGraph && panelOpen && (
+            <>
+              <button
+                className="inspector-backdrop"
+                aria-label={t('Return to map', 'Haritaya dön')}
+                onClick={() => (showExplanation ? setExplanationDismissed(true) : togglePanel())}
+              />
+              <Inspector
+                toggleRenders={() => {
+                  setIncludeRenders((v) => !v);
+                  update({ page: 0 });
+                }}
+                onTryComparison={tryComparison}
+                {...{ index, view, visible, update, baseline, snapshot, onLearn }}
+                setMode={changeMode}
+                selected={selectedNode}
+                onSelect={inspect}
+                isDemo={demo}
+                truncated={graphMeta?.truncated || graphMeta?.incomplete}
+                onBaseline={(arg) =>
+                  setBaseline(arg === null ? null : makeSnapshot(index, projectName, graphMeta))
                 }
-                setChatOpen(false);
-                setExplanationDismissed(false);
-              }}
-            />
-          </>
-        )}
-        <ExplanationPanel
-          node={showExplanation ? selectedNode : null}
-          explanation={explanation}
-          loading={loading}
-          onClose={() => setExplanationDismissed(true)}
-          fetchExplanation={fetchExplanation}
-          onOpenAiSettings={ai.openAiSettings}
-          demoLanguage={demo ? language : undefined}
-        />
-      </div>
+                onRead={() => importFile(true)}
+                onClose={togglePanel}
+                onBrief={setBrief}
+                onCode={openSource}
+                onExplain={() => {
+                  if (!demo && !aiContext.aiReady) {
+                    ai.openAiSettings();
+                    return;
+                  }
+                  setChatOpen(false);
+                  setExplanationDismissed(false);
+                }}
+              />
+            </>
+          )}
+          <ExplanationPanel
+            node={showExplanation ? selectedNode : null}
+            explanation={explanation}
+            loading={loading}
+            onClose={() => setExplanationDismissed(true)}
+            fetchExplanation={fetchExplanation}
+            onOpenAiSettings={ai.openAiSettings}
+            demoLanguage={demo ? language : undefined}
+          />
+        </div>
+      )}
       {brief && (
         <BriefDialog
           index={index}
           anchor={brief}
           route={visible?.route}
           truncated={graphMeta?.truncated || graphMeta?.incomplete}
+          onCompare={(entry) => changeLab(true, entry)}
           onClose={() => setBrief(null)}
         />
       )}

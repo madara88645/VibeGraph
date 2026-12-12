@@ -2,7 +2,7 @@
 
 Run python -m tools.smoke --url http://127.0.0.1:8000 after building explorer.
 Use --only offline to test a single-file report without a server.
-Requires Playwright for Python and Chromium. AI requests are intercepted.
+Requires Playwright for Python and the selected engine. AI requests are intercepted.
 """
 
 import argparse
@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
 
+from app.lab.engine import grade, schedule
+from app.lab.starter import starter
 from tools.example_project import build, write_sources
 from tools.offline import save_report
 
@@ -92,7 +94,27 @@ def check_demo(page: Page, mobile: bool) -> None:
         and ("İnceleme sırası" if mobile else "Review order") in text,
         "Wrong context",
     )
-    page.keyboard.press("Escape")
+    page.locator(".brief-dialog input").fill("Fix the task")
+    page.locator(".brief-lab").click()
+    page.locator(".lab-page").wait_for()
+    expect(page.locator(".lab-page .lab-split:visible textarea").first).to_have_value(
+        "Fix the task"
+    )
+    context = page.locator(".lab-page .lab-split:visible textarea").nth(2).input_value()
+    require(
+        "create_step" in context and "Fix the task" not in context,
+        "Lab repeated the task in the brief",
+    )
+    page.locator(".lab-nav nav button").first.click()
+    page.locator(".lab-results").wait_for()
+    expect(page.locator(".lab-results .lab-group")).to_have_count(3)
+    require(
+        page.locator(".lab-page").evaluate("el => el.scrollWidth <= el.clientWidth"),
+        "Agent Lab overflow",
+    )
+    page.locator(".lab-link").click()
+    expect(page.locator(".lab-page")).not_to_be_visible()
+    expect(page.locator(".node-intro h2")).to_have_text("create_step")
     page.locator(".panel-actions button").nth(3).click()
     expect(page.locator(".ep-copy")).to_contain_text("35")
     page.locator(".ep-close").click()
@@ -103,6 +125,10 @@ def check_demo(page: Page, mobile: bool) -> None:
     page.locator(".demo-chat-chip").first.click()
     expect(page.locator(".chat-message-assistant")).to_contain_text("35")
     page.locator(".chat-drawer-close").click()
+    # Mobile inspectors cover the header until the user returns to the graph.
+    page.locator(".lab-link").click()
+    expect(page.locator(".lab-results")).to_be_visible()
+    page.locator(".lab-link").click()
     page.locator(".top-actions .top-link[aria-expanded]").first.click()
     expect(page.locator(".lp-bar-node")).not_to_be_empty()
     page.locator(".lp-bar-nav").last.click()
@@ -312,6 +338,246 @@ def check_project(page: Page, directory: Path, requests: list) -> None:
     require(len(requests) == 3, "Unexpected request while reading a local map")
 
 
+def check_lab(page: Page, requests: list) -> None:
+    """Exercise the compiled app with a local catalog and intercepted paid requests."""
+    page.locator(".lab-link").click()
+    page.locator(".lab-results").wait_for()
+    expect(page.locator(".lab-nav input")).not_to_be_visible()
+    expect(page.locator(".lab-legend li")).to_have_count(2)
+    page.get_by_label("Chart metric").select_option("tests")
+    expect(page.locator(".lab-scores h2")).to_have_text("Relevant tests chosen")
+    page.get_by_role("combobox", name="Exercise", exact=True).select_option("checkout")
+    expect(page.locator(".lab-details .lab-evidence")).to_have_count(9)
+    page.locator(".lab-pairs summary").click()
+    pairs = page.locator(".lab-pairs table").first.locator("tbody tr")
+    expect(pairs).to_have_count(3)
+    for metric in ("solved", "tests"):
+        page.get_by_label("Outcome to compare").select_option(metric)
+        differences = 0
+        for pair in pairs.all():
+            counts = [int(n) for n in pair.locator("td").all_text_contents()]
+            require(sum(counts) == 3, "Pair totals did not follow the exercise filter")
+            differences += counts[0] + counts[1]
+        expect(page.locator(".lab-pair-differences tbody tr")).to_have_count(
+            differences
+        )
+    page.locator(".lab-matching summary").click()
+    expect(page.locator(".lab-matching table")).to_have_count(2)
+    expect(page.get_by_label("Table metric")).to_have_value("tests")
+    page.locator(".lab-matching tbody button").first.click()
+    expect(page.locator(".lab-visual")).to_be_focused()
+    page.get_by_label("Table metric").select_option("cost")
+    expect(page.get_by_label("Chart metric")).to_have_value("cost")
+    page.get_by_role("button", name="Enter rates for each model").click()
+    prices = page.locator(".lab-results .lab-rates input")
+    expect(prices).to_have_count(4)
+    for value, field in enumerate(prices.all(), 1):
+        field.fill(str(value))
+    expect(page.locator(".lab-table tbody tr").first).to_contain_text("$")
+    actions = page.locator(".lab-filters .lab-actions")
+    saved = download(page, actions.locator("button").first)
+    full = json.loads(saved)
+    require(
+        len(full["rows"]) == 27 and full["provider"] == "local",
+        "Incomplete measurement download",
+    )
+    md = download(page, actions.locator("button").last).decode()
+    require(
+        md.count("GGUF SHA-256") == 2 and "$" in md and "Paired results" in md,
+        "Missing comparison in Markdown",
+    )
+    upload = page.get_by_label("Results JSON")
+
+    def send(data):
+        upload.set_input_files(
+            {
+                "name": "lab.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(data).encode(),
+            }
+        )
+
+    send({**full, "rows": full["rows"][1:]})
+    expect(page.locator(".lab-page [role=alert]")).to_be_visible()
+    send({**full, "secret": "private-field"})
+    expect(page.locator(".lab-page [role=alert]")).not_to_be_visible()
+    expect(page.locator(".lab-noteline")).to_contain_text("Imported")
+    require(
+        json.loads(download(page, actions.locator("button").first)) == full,
+        "Unknown report fields leaked",
+    )
+    require(not requests, "The results viewer sent an AI request")
+    page.get_by_role("button", name="Run a model").click()
+    run = page.get_by_role("button", name="Run · 3 requests")
+    expect(run).to_be_disabled()
+    page.locator(".lab-chips button").last.click()
+    expect(page.locator(".lab-preview pre")).to_contain_text("vibegraph-trace")
+    page.locator(".lab-connection button").click()
+    page.locator(".settings-fields select").first.select_option("openai")
+    page.locator("#ai-settings-key").fill("synthetic-lab-test")
+    page.locator(".settings-actions button[type=submit]").click()
+    expect(run).to_be_enabled()
+    budget = page.locator(".lab-setup .lab-rates")
+    budget.locator("summary").click()
+    expect(budget).to_contain_text("3072 tokens")
+    page.get_by_label("Planned input rate").fill("1")
+    page.get_by_label("Planned output rate").fill("2")
+    expect(budget.locator("[role=status]")).to_contain_text("$")
+    require(not requests, "The ready state made a trial request")
+    run.click()
+    expect(page.locator(".lab-noteline")).to_contain_text("Measured with your provider")
+    require(len(requests) == 3, "Expected one trial per condition")
+    expected = schedule(["checkout"], 1, 41)
+    for (path, body, headers), row in zip(requests, expected, strict=True):
+        require(
+            path == "/api/lab/trial"
+            and set(body) == {"revision", "caseId", "model", "mode"},
+            "Unexpected body",
+        )
+        require(
+            body["mode"] == row["mode"] and body["caseId"] == "checkout",
+            "Incorrect trial order",
+        )
+        require(
+            headers.get("x-vibegraph-provider") == "openai"
+            and headers.get("authorization") == "Bearer synthetic-lab-test",
+            "Incorrect trial provider",
+        )
+    exported = download(page, actions.locator("button").first)
+    require(
+        b"synthetic-lab-test" not in exported and b"private-field" not in exported,
+        "Sensitive data escaped",
+    )
+    require(
+        all(r["checks"] == 4 for r in json.loads(exported)["rows"]),
+        "Incorrect recorded result",
+    )
+    page.locator(".lab-link").click()
+    page.locator(".welcome").wait_for()
+    page.locator(".lab-link").click()
+    expect(page.locator(".lab-noteline")).to_contain_text("Measured with your provider")
+    expect(page.locator(".lab-table tbody tr").first).to_contain_text("$")
+    # Restore the first row as a checkpoint, with no provider key in the file.
+    # Opening it must neither trigger a paid request nor repeat the first row.
+    recorded = json.loads(exported)
+    checkpoint = {
+        **recorded,
+        "format": "vibegraph-progress/1",
+        "rows": recorded["rows"][:1],
+    }
+    page.get_by_role("button", name="Run a model").click()
+    page.get_by_label("Paused model run").set_input_files(
+        {
+            "name": "vibegraph-progress.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(checkpoint).encode(),
+        }
+    )
+    resume = page.get_by_role("button", name="Resume · 2 requests")
+    expect(resume).to_be_enabled()
+    require(len(requests) == 3, "File import issued an AI request")
+    resume.click()
+    expect(page.locator(".lab-noteline")).to_contain_text("Resumed from a file")
+    require(
+        [body["mode"] for _, body, _ in requests[3:]]
+        == [row["mode"] for row in expected[1:]],
+        "Resume repeated a completed request",
+    )
+
+
+def check_field_trials(page: Page) -> None:
+    """Read an example kit and take three external observations without a server."""
+    page.get_by_role("button", name="My project", exact=True).click()
+    archive = download(
+        page, page.get_by_role("button", name="Fill example and download ZIP")
+    )
+    require(
+        archive.startswith(b"PK") and b"checkout-lab/check.py" in archive,
+        "Missing checkout starter",
+    )
+    page.get_by_label("Agent and model").fill("Example local agent")
+    page.get_by_role("button", name="Prepare trials").click()
+    for index in range(3):
+        expect(page.locator(".lab-kicker")).to_have_text(f"Trial {index + 1} / 3")
+        page.locator(".lab-page").evaluate(
+            "el => { if(el.scrollTop !== 0) throw new Error('Unscrolled trial') }"
+        )
+        if index == 0:
+            page.get_by_label("JUnit report").set_input_files(
+                {
+                    "name": "unrelated.xml",
+                    "mimeType": "application/xml",
+                    "buffer": b'<testsuite><testcase name="wrong-project"/></testsuite>',
+                }
+            )
+            expect(page.locator(".lab-junit [role=alert]")).to_contain_text("All four")
+        checks = starter()["testNames"]
+        cases = "".join(
+            f'<testcase name="{name}">'
+            + ('<failure message="PRIVATE"/>' if index == 0 and i == 1 else "")
+            + "</testcase>"
+            for i, name in enumerate(checks)
+        )
+        xml = ("<testsuite>" + cases + "</testsuite>").encode()
+        page.get_by_label("JUnit report").set_input_files(
+            {"name": "result.xml", "mimeType": "application/xml", "buffer": xml}
+        )
+        expect(page.locator(".lab-junit small")).to_contain_text(
+            "1 failed" if index == 0 else "4 passed"
+        )
+        result = page.locator("select[name=passed]")
+        if index == 0:
+            expect(result).to_have_value("no")
+        else:
+            result.select_option("yes")
+        page.locator("select[name=relevant]").select_option("yes")
+        page.locator("input[name=unrelated]").fill(str(index))
+        page.get_by_label("Elapsed seconds").fill(str(31 + index))
+        page.locator(".lab-confirm input").check()
+        page.locator(".lab-setup button[type=submit]:visible").click()
+        if index == 0:
+            # Simulate losing the tab. Only the user's explicit private file
+            # should be needed to restore both instructions and counts.
+            prompt = page.get_by_label("Trial prompt").input_value()
+            page.locator(".lab-study summary").click()
+            draft = download(page, page.get_by_role("button", name="Save private file"))
+            require(b"retail orders" in draft and b"PRIVATE" not in draft, "Draft data")
+            page.get_by_role("button", name="End early").click()
+            page.get_by_role("button", name="Discard partial results").click()
+            page.locator(".lab-study summary").click()
+            page.get_by_role("button", name="Clear draft").click()
+            page.get_by_role("button", name="Clear fields").click()
+            expect(page.get_by_label("Agent and model")).to_have_value("")
+            page.locator(".lab-study summary").click()
+            page.get_by_label("Private study file").set_input_files(
+                {"name": "study.json", "mimeType": "application/json", "buffer": draft}
+            )
+            expect(page.get_by_label("Saved instructions")).to_be_visible()
+            page.get_by_role("button", name="Resume at trial 2").click()
+            expect(page.get_by_label("Trial prompt")).to_have_value(prompt)
+    expect(page.locator(".lab-noteline")).to_contain_text("recorded manually")
+    blob = download(page, page.locator(".lab-filters .lab-actions button").first)
+    saved = json.loads(blob)
+    require(
+        saved["format"] == "vibegraph-field/1"
+        and [r["junit"]["failed"] for r in saved["rows"]] == [1, 0, 0],
+        "Lost test counts",
+    )
+    require(
+        all(
+            word not in blob
+            for word in (
+                b"PRIVATE",
+                b"Trace before editing",
+                b"pricing.py",
+                b"check.py",
+                b"retail orders",
+            )
+        ),
+        "Trial data in export",
+    )
+
+
 def check_offline(page: Page, directory: Path) -> None:
     """No URL, server, service worker, HTTP requests or external storage."""
     page.context.set_offline(True)
@@ -338,6 +604,9 @@ def check_offline(page: Page, directory: Path) -> None:
     expect(page.locator(".inspector-content")).to_contain_text("Receipt")
     page.locator(".panel-actions button").first.click()
     expect(page.locator(".react-flow__edge-text").first).to_contain_text("JSX")
+    page.locator(".vg-brand").click()
+    page.locator(".lab-link").click()
+    check_field_trials(page)
     require(not network, "The offline viewer tried to use the network")
 
 
@@ -365,6 +634,7 @@ def scenario(browser: Browser, url: str, name: str, directory: Path) -> None:
             route.abort()
             return
         if target.path in (
+            "/api/lab/trial",
             "/api/ai-check",
             "/api/explain",
             "/api/chat",
@@ -372,7 +642,28 @@ def scenario(browser: Browser, url: str, name: str, directory: Path) -> None:
             "/api/ghost-narrate",
         ):
             requests.append((target.path, request.post_data_json, request.headers))
-            if target.path == "/api/ai-check":
+            if target.path == "/api/lab/trial":
+                # Fixed browser fixture. No credentials or prompts leave the test context.
+                payload = request.post_data_json
+                if not isinstance(payload, dict):
+                    raise AssertionError("Expected a JSON trial object")
+                answer = {
+                    "file": "store/pricing.py",
+                    "value": 100,
+                    "test": "tests/test_checkout.py",
+                }
+                route.fulfill(
+                    json={
+                        **payload,
+                        "provider": "openai",
+                        "decoding": "object",
+                        "elapsedMs": 50,
+                        "inputTokens": 50,
+                        "outputTokens": 22,
+                        **grade("checkout", json.dumps(answer)),
+                    }
+                )
+            elif target.path == "/api/ai-check":
                 route.fulfill(json={"listed": True})
             elif target.path == "/api/chat/stream":
                 route.fulfill(
@@ -404,7 +695,9 @@ def scenario(browser: Browser, url: str, name: str, directory: Path) -> None:
         page.goto(url + ("/?lang=tr" if mobile else "/"))
         page.locator(".welcome").wait_for()
         expect(page.locator("html")).to_have_attribute("lang", "tr" if mobile else "en")
-        if name == "project":
+        if name == "lab":
+            check_lab(page, requests)
+        elif name == "project":
             check_project(page, directory, requests)
         else:
             check_demo(page, mobile)
@@ -421,7 +714,12 @@ def scenario(browser: Browser, url: str, name: str, directory: Path) -> None:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--only", choices=["desktop", "mobile", "project", "offline"])
+    parser.add_argument(
+        "--browser", choices=["chromium", "firefox", "webkit"], default="chromium"
+    )
+    parser.add_argument(
+        "--only", choices=["desktop", "mobile", "project", "lab", "offline"]
+    )
     args = parser.parse_args()
     require(
         urlsplit(args.url).hostname in {"localhost", "127.0.0.1", "::1"},
@@ -430,12 +728,14 @@ def main():
     with TemporaryDirectory() as tmp, sync_playwright() as playwright:
         directory = Path(tmp)
         build(directory)
-        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        engine = getattr(playwright, args.browser)
+        executable = shutil.which("chromium") if args.browser == "chromium" else None
+        browser = engine.launch(executable_path=executable)
         try:
             for case in (
                 [args.only]
                 if args.only
-                else ["desktop", "mobile", "project", "offline"]
+                else ["desktop", "mobile", "project", "lab", "offline"]
             ):
                 scenario(browser, args.url.rstrip("/"), case, directory)
         finally:

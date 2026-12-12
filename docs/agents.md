@@ -78,6 +78,12 @@ for test in review["testCandidates"]:
 
 Keep output paths and symbol names as data. Never interpolate them into a shell command. Use your project's existing test configuration. A clean review is not a substitute for running tests.
 
+## Compare a brief on the same task
+
+From the context dialog choose **Compare this context in Agent Lab**. Check the goal, revision and independent acceptance criteria. Start a fresh copy and session for each supplied prompt. Keep permissions and time limits constant. Review the patch, run the tests and record the result. Use [the experiment guide](agent-lab.md#try-a-coding-agent-on-a-real-project) to repeat with another agent and compare the same task.
+
+The [trace skill](../skills/vibegraph-trace/SKILL.md) is short enough to include in a controlled one-reply experiment. It asks the agent to follow aliases and protect an unrelated path. The separate review skill below covers a local change review.
+
 ## A reusable skill
 
 The [`vibegraph-review` skill](../skills/vibegraph-review/SKILL.md) follows the [Agent Skills specification](https://agentskills.io/specification). Copy the directory, including `SKILL.md`, into the skills directory supported by your coding assistant if you want automatic discovery. You can also attach the Markdown directly. Tell the agent where the trusted VibeGraph installation and the target project live. The skill does not install a service or change your agent configuration.

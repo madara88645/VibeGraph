@@ -353,6 +353,7 @@ textarea:focus-visible {
 }
 @media (max-width: 1250px) {
   .connection-state,
+  .with-project .lab-link > span,
   .project-title > span {
     display: none;
   }
@@ -392,7 +393,7 @@ textarea:focus-visible {
   .top-link {
     padding: 0 6px;
   }
-  .at-home .top-link:first-child,
+  .at-home .github-link,
   .at-home .ai-link span {
     display: none;
   }
@@ -436,5 +437,37 @@ textarea:focus-visible {
   }
   .top-actions {
     gap: 0;
+  }
+}
+
+.brief-lab {
+  color: var(--vg-accent);
+  font-weight: 570;
+  font-size: 13px;
+  align-self: start;
+}
+.at-home .lab-link {
+  color: var(--vg-accent);
+}
+@media (max-width: 540px) {
+  .at-home .lab-link span {
+    display: none;
+  }
+  .at-home .top-actions {
+    gap: 2px;
+  }
+  .app-shell.at-home .vibe-header {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .at-home .vg-brand {
+    font-size: 16px;
+    gap: 5px;
+  }
+  .at-home .top-actions button {
+    padding-inline: 5px;
+    gap: 4px;
   }
 }

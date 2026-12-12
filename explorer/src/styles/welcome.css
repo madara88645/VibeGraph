@@ -413,3 +413,32 @@
     animation: none;
   }
 }
+
+@media (min-width: 821px) {
+  .welcome-actions.with-lab {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .welcome-actions.with-lab button {
+    gap: 10px;
+    padding-inline: 16px;
+  }
+  .welcome-actions.with-lab button:first-child {
+    padding-left: 0;
+  }
+  .welcome-actions.with-lab button:last-child {
+    padding-right: 0;
+  }
+  .welcome-actions.with-lab strong {
+    gap: 6px;
+  }
+}
+@media (min-width: 821px) and (max-width: 1070px) {
+  .welcome-actions.with-lab {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 24px;
+  }
+  .welcome-actions.with-lab button:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+  }
+}

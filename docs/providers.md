@@ -31,6 +31,14 @@ Model IDs below are examples from the [catalog](../app/ai_models.py). Account en
 
 OpenAI API billing and ChatGPT subscriptions are separate. This app accepts provider API keys. Never enter a ChatGPT password, browser cookie or session token.
 
+## Agent Lab
+
+[Agent Lab](agent-lab.md) needs no key to read results, inspect inputs or try an external agent. **Run a model** uses the selected connection for independent one-reply exercises. Cloud providers require a personal key even if the server offers an OpenRouter fallback. Ollama must be enabled by the operator. A public instance with Ollama enabled can use operator compute. Set an appropriate access policy and `VIBEGRAPH_RATE_LIMIT_LAB`, which defaults to `45/minute`.
+
+The browser sends one exercise ID, condition, revision and model per request. The API constructs the messages from its own examples. Starting a run sends 3–45 requests. **Stop after this request** allows the current request to finish. There are no automatic generation retries. A timed-out request can still cost money. The [transport](../teacher/transport.py) determines response options and output limits by provider. The forecast uses those limits. Enter current USD rates yourself and verify actual billing with the provider.
+
+Live results store normalized choices, counts and elapsed time. The JUnit reader discards test names, output and failure messages. The separate voluntary **private study file** includes your goal, rules, skill and brief in plain text. Review agent and revision labels before sharing a result.
+
 ## Privacy and lifecycle
 
 - The public browser demo uses prepared answers. Snapshot-only projects contain no target source. They support local mapping, comparisons and agent briefs. Live chat and source inspection require an upload.

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 
+from app.lab.engine import public_catalog
 from app.services.learning_path import build_learning_path
 from tools.frontend import EXPLORER, ROOT, build_viewer
 
@@ -42,7 +43,7 @@ def _demo() -> dict:
     logo = base64.b64encode((PUBLIC / "vibegraph-mark.svg").read_bytes()).decode(
         "ascii"
     )
-    # The only code in a report comes from these checked-in Daily Planner
+    # All bundled source is from the reviewed Daily Planner and Agent Lab
     # examples. Never read source files from project metadata or user input.
     examples = [
         "analytics.py",
@@ -61,6 +62,7 @@ def _demo() -> dict:
     return {
         "logo": "data:image/svg+xml;base64," + logo,
         "graph": graph,
+        "lab": public_catalog(),
         "answers": read("demo_ai_content.json"),
         "previous": read("demo_baseline.vibegraph.json"),
         "steps": build_learning_path(symbols, calls),

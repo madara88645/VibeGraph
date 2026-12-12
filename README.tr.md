@@ -7,7 +7,8 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="docs/screenshots/vibegraph-demo.tr.mp4">Türkçe açıklamalı 39 saniyelik tur</a> ·
+  <a href="docs/screenshots/vibegraph-demo.tr.mp4">53 saniyelik Türkçe tur</a> ·
+  <a href="https://vibegraph.vercel.app/?lab=1&amp;lang=tr">Agent Lab</a> ·
   <a href="tests/MANUAL_TEST_CHECKLIST.md">Deneme listesi</a> ·
   <a href="docs/agents.md">Ajan kılavuzu</a>
 </p>
@@ -52,6 +53,22 @@ Aynı örnekte `orderSummary` ara. **Etki** ekranında **JSX dahil** seçeneğin
 
 ![React bileşenleri, TypeScript işlevi ve test arasındaki bağlantılar](docs/images/multi-language-hero.png)
 
+## Bağlam eklemek ajanıma yardımcı oluyor mu?
+
+[Agent Lab’i Türkçe aç](https://vibegraph.vercel.app/?lab=1&lang=tr). Dört yerel modelden alınmış **216 yanıtı** incelemek için kurulum, kendi projen veya API anahtarı gerekmiyor.
+
+1. **Görev → Sipariş indirimi** seç. Buradaki küçük projede iki ayrı `total` var. Perakende indirimi değişmeli, kurumsal fiyat korunmalı. Telefonda seçenekler **Filtrele ve indir** altında.
+2. **Yalın istek**, **Bağlamla** ve **Bağlam + beceri** sonuçlarını kıyasla. Grafiği **Test seçimi** olarak değiştir. Doğru testi bulan bir model yine de yanlış düzenleme önerebilir.
+3. **Tüm eşleşen deneyler** bölümünde iki model seç. **Deneme bazında karşılaştır** ile hangi değişikliklerin farklı sonuç verdiğini gör. Her koşulda üç küçük görevin her biri üç kez tekrarlanıyor. Bu ölçümler tek yanıtlık örneklere ait. Gerçek bir projede ajan performansını ayrıca sınamak gerekir.
+
+Qwen2.5-Coder 7B, yanıt biçimini metinle istediğimizde sırasıyla **6/9 → 9/9 → 6/9** doğru düzeltme önerdi. Üç kazanım da aynı sipariş hatasındaydı. JSON şeması kullandığımızda üç koşulda da 7/9 aldı. [Sonuçları ve sınırları incele](docs/agent-lab.tr.md#kayıtlar-ne-gösteriyor).
+
+[![Deneylerde başarı, test seçimi ve token tüketimi](docs/screenshots/11-agent-lab-tr.png)](https://vibegraph.vercel.app/?lab=1&lang=tr)
+
+**Kendi ajanını denemek için** **Projem → Örneği doldur ve ZIP indir** yolunu kullan. Her denemede temiz kopya ve yeni oturum aç. Kabul testini çalıştırıp sonucu elle gir veya JUnit XML dosyasını yerel olarak oku. Aynı görevi başka bir ajanla deneyince raporları karşılaştırabilirsin.
+
+**Bir modeli doğrudan denemek için** **Modeli dene** bölümünden istekleri ve tahmini kullanımı incele. Başlattığında kendi bağlantın üzerinden 3–45 istek gönderilir. Sağlayıcın ücret yansıtabilir. [Türkçe deney rehberi](docs/agent-lab.tr.md) adımları, sonuçları ve sınırları anlatıyor.
+
 ## Kendi kodunu bilgisayarında incele
 
 Python 3.12, Node.js 24.15 veya daha yeni bir 24.x sürümü, npm ve Git kurulu olmalı. Komutları VibeGraph klasöründe çalıştır. `../projem` yerine inceleyeceğin dizini yaz.
@@ -88,6 +105,8 @@ Windows PowerShell’de ortamı `.venv\Scripts\Activate.ps1` ile etkinleştir. �
 - **Öğren** kodu hangi sırayla okuyabileceğini önerir. **Ghost Runner** grafikte olası bir yolu canlandırır. Gerçek çalışma sırası farklı olabilir.
 
 ## Yapay zekâ ve gizlilik
+
+Agent Lab’in hazır görevleri yalnızca örnek kod kullanır. Kendi proje deneylerin ve JUnit raporların tarayıcıda işlenir. **Özel deney dosyası** talimatlarını ve bağlamını açık metinle saklar. Sonuç raporunda etiketler ve ölçümler bulunur. Paylaşmadan önce etiketleri gözden geçir.
 
 **YZ ayarları** içinden sağlayıcıyı ve modeli seç, API anahtarını girip bağlantıyı denetle. OpenAI, Anthropic, Google Gemini, DeepSeek, Groq, Mistral, Together AI, xAI ve OpenRouter seçenekleri var. Sunucu sahibi yerel Ollama’yı da açabilir. ChatGPT aboneliği tek başına API erişimi sağlamaz. Hazır örnekteki yanıtlar önceden hazırlanmıştır.
 
