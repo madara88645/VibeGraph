@@ -267,8 +267,32 @@ def check_project(page: Page, directory: Path, requests: list) -> None:
         ),
         "Clear key failed",
     )
+
+    # Exercise #437 with uncached symbols on both sides of the credential
+    # change. Snippet access depends on the upload, not on a provider key.
+    def verify_source(query: str, fragment: str):
+        find(page, query)
+        with page.expect_response("**/api/snippet") as response:
+            page.get_by_role("button", name="Source", exact=True).click()
+        require(response.value.ok, "The uploaded source session was lost")
+        expect(page.locator(".code-panel-content")).to_contain_text(fragment)
+        page.locator(".code-panel-close").last.click()
+
+    previous_requests = len(requests)
+    verify_source("shipping_quote", "return total(weight)")
+    page.locator(".ai-link").click()
+    expect(select).to_have_value("openai")
+    page.locator("#ai-settings-key").fill("synthetic-restored-test")
+    page.locator(".settings-actions button[type=submit]").click()
+    verify_source("test_threshold", "assert checkout(100)")
     page.reload()
     page.locator(".react-flow__node").first.wait_for()
+    verify_source("orderSummary", "currency(amount)")
+    require(len(requests) == previous_requests, "Source lookup invoked AI")
+    page.locator(".ai-link").click()
+    expect(page.locator("#ai-settings-key")).to_have_value("synthetic-restored-test")
+    page.locator(".settings-actions .text-btn").click()
+    page.keyboard.press("Escape")
     page.locator(".vg-brand").click()
     expect(page.locator(".welcome")).to_be_visible()
     page.locator(".resume-bar button").first.click()

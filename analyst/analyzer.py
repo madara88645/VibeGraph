@@ -520,8 +520,8 @@ class CodeAnalyzer:
     def __init__(self, *, include_paths: frozenset[str] | None = None):
         self.include_paths = include_paths
         self.graph = nx.DiGraph()
-        self.definitions = []
-        self.errors = []
+        self.definitions: list[dict[str, Any]] = []
+        self.errors: list[str] = []
 
     def analyze_file(
         self, target_path: str, _profile: dict | None = None
