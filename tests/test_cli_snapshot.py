@@ -158,3 +158,42 @@ def test_review_cli_uses_browser_engine_and_local_git(tmp_path):
     file.write_text(file.read_text().replace("strong", "em"))
     assert "Receipt.tsx" not in run(*cli)
     assert "Receipt.tsx" in run(*cli, "--include-jsx")
+
+
+def test_checkout_example_is_reproducible_and_reloads_when_overwritten(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    import zipfile
+    from tools.example_project import build
+
+    build(tmp_path)
+    build(tmp_path / "repeat")
+    for version, expected in (("before", "90.0"), ("after", "100")):
+        name = f"checkout-{version}.zip"
+        assert (tmp_path / name).read_bytes() == (
+            tmp_path / "repeat" / name
+        ).read_bytes()
+        with zipfile.ZipFile(tmp_path / name) as archive:
+            archive.extractall(tmp_path / "project")
+        # Simulate unzip tools writing both versions in the same second.
+        os.utime(
+            tmp_path / "project/checkout/store/pricing.py", (1000000000, 1000000000)
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from store.checkout import checkout; print(checkout(100)['total'])",
+            ],
+            cwd=tmp_path / "project/checkout",
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+        assert result.stdout.strip() == expected
+    saved = json.loads(
+        (tmp_path / "checkout.vibegraph.json").read_text(encoding="utf-8")
+    )
+    assert saved["baseline"]["nodes"] and saved["nodes"]

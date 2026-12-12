@@ -1,7 +1,5 @@
 import { offline, bundled } from './workspace/offline';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useEdgesState, useNodesState } from 'reactflow';
-import 'reactflow/dist/style.css';
 
 import AISettingsModal from './components/AISettingsModal';
 import ChatDrawer from './components/ChatDrawer';
@@ -13,7 +11,7 @@ import GhostChoices from './components/GhostChoices';
 import GhostNarration from './components/GhostNarration';
 import GhostRunSummary from './components/GhostRunSummary';
 import GhostTutorialPanel from './components/GhostTutorialPanel';
-import GraphViewer from './components/GraphViewer';
+import Welcome from './workspace/Welcome';
 import LearningPath from './components/LearningPath';
 
 import SimulationControls from './components/SimulationControls';
@@ -38,14 +36,15 @@ import BriefDialog from './workspace/BriefDialog';
 import { CANVAS_LIMIT, indexGraph, isSymbol, selectView, traverse } from './workspace/graph';
 import { makeSnapshot, download, readSnapshot, parseSnapshot } from './workspace/snapshot';
 
+const GraphViewer = React.lazy(() => import('./components/GraphViewer'));
 const INITIAL = { mode: 'map', depth: 3, page: 0, references: false, anchor: null, destination: null };
 const narrow = () => window.matchMedia?.('(max-width: 960px)').matches;
 
 function AppInner() {
   const { t, language } = useLocale();
   const toast = useToast();
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const [nodes, setNodes] = useState([]);
+  const [edges, setEdges] = useState([]);
   const { theme, toggleTheme } = useTheme();
   const uploadRef = useRef(null);
   const importRef = useRef(null);
@@ -466,7 +465,7 @@ function AppInner() {
         <FileSidebar
           key={projectRevision}
           files={files}
-          selectedFile={selectedFile}
+          selectedFile={view.mode === 'map' ? selectedFile : null}
           onSelectFile={selectFile}
           nodeStats={nodeStats}
           totalNodeCount={allNodes.length}
@@ -533,7 +532,14 @@ function AppInner() {
             )}
             <div className="map-space">
               <ErrorBoundary>
-                {list ? (
+                {!hasGraph ? (
+                  <Welcome
+                    onRequestUpload={() => uploadRef.current?.openModal()}
+                    onLoadDemo={handleLoadDemo}
+                    onImport={importFile}
+                    isDemoLoading={isDemoLoading}
+                  />
+                ) : list ? (
                   <SymbolTable
                     key={projectRevision + '-' + view.mode + '-' + selectedFile}
                     index={index}
@@ -542,16 +548,20 @@ function AppInner() {
                     onSnapshot={exportSnapshot}
                   />
                 ) : (
-                  <GraphViewer
-                    focusId={view.mode === 'map' && selectedNode?.id}
-                    {...{ nodes, edges, graphMeta, onNodesChange, onEdgesChange, isDemoLoading }}
-                    onNodeClick={selectOnCanvas}
-                    projectLoaded={hasGraph}
-                    onRequestUpload={() => uploadRef.current?.openModal()}
-                    onLoadDemo={handleLoadDemo}
-                    onImport={importFile}
-                    onSnapshot={exportSnapshot}
-                  />
+                  <React.Suspense
+                    fallback={
+                      <div role="status" className="ep-state">
+                        {t('Preparing map…', 'Harita hazırlanıyor…')}
+                      </div>
+                    }
+                  >
+                    <GraphViewer
+                      focusId={view.mode === 'map' && selectedNode?.id}
+                      {...{ nodes, edges, graphMeta, setNodes, setEdges }}
+                      onNodeClick={selectOnCanvas}
+                      onSnapshot={exportSnapshot}
+                    />
+                  </React.Suspense>
                 )}
               </ErrorBoundary>
               {hasGraph && (

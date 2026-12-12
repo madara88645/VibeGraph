@@ -42,6 +42,9 @@ def find(page: Page, query: str) -> None:
 def check_demo(page: Page, mobile: bool) -> None:
     page.locator(".welcome-actions button").first.click()
     expect(page.locator(".vg-node-step")).to_have_count(4)
+    expect(page.locator(".react-flow__controls-button").first).to_have_attribute(
+        "aria-label", "Yakınlaştır" if mobile else "Zoom in"
+    )
     require(
         page.locator(".vibe-header").evaluate("el => el.scrollWidth <= el.clientWidth"),
         "Header overflow",
@@ -65,6 +68,8 @@ def check_demo(page: Page, mobile: bool) -> None:
     page.locator(".inspector-content .vg-button.primary").click()
     page.locator(".baseline-name").wait_for()
     expect(page.locator(".project-stats b")).to_have_text(["1", "4", "1"])
+    if not mobile:
+        expect(page.locator(".all-files-btn")).to_have_attribute("aria-current", "true")
     report = download(
         page, page.locator(".inspector-content .vg-button.primary")
     ).decode()
@@ -122,6 +127,11 @@ def check_demo(page: Page, mobile: bool) -> None:
                     and b"def create_step" not in data,
                     "Unexpected snapshot content",
                 )
+        symbol = page.locator(".react-flow__node").first
+        symbol.focus()
+        label = symbol.locator(".vg-node-label").inner_text()
+        symbol.press("Enter")
+        expect(page.locator(".node-intro h2")).to_have_text(label)
     require(
         page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
         "Horizontal overflow",

@@ -13,7 +13,7 @@ from analyst.analyzer import CodeAnalyzer
 from analyst.exporter import portable_snapshot
 
 
-def write_sources(target: Path, threshold: int = 100) -> None:
+def write_sources(target: Path, threshold: int | float = 100) -> None:
     files = {
         "store/checkout.py": """from .pricing import total as price_order
 
@@ -79,14 +79,22 @@ def build(target: Path) -> None:
     baseline = None
     with TemporaryDirectory() as folder:
         root = Path(folder) / "checkout"
-        for version, threshold in (("before", 100), ("after", 150)):
+        # The revisions need distinct mtimes AND source sizes. Some unzip
+        # tools overwrite file timestamps when extracting both versions into
+        # the same folder. A stale .pyc could then hide the regression.
+        for day, (version, threshold) in enumerate(
+            (("before", 100), ("after", 150.0)), start=1
+        ):
             write_sources(root, threshold)
             with ZipFile(
                 target / f"checkout-{version}.zip", "w", compression=ZIP_DEFLATED
             ) as output:
                 for file in sorted(root.rglob("*")):
                     if file.is_file():
-                        info = ZipInfo(file.relative_to(root.parent).as_posix())
+                        info = ZipInfo(
+                            file.relative_to(root.parent).as_posix(),
+                            date_time=(2026, 1, day, 0, 0, 0),
+                        )
                         output.writestr(
                             info, file.read_bytes(), compress_type=ZIP_DEFLATED
                         )

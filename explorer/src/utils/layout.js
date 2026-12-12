@@ -1,4 +1,4 @@
-import dagre from 'dagre';
+import * as dagre from '@dagrejs/dagre';
 
 const WIDTH = 222;
 const HEIGHT = 76;

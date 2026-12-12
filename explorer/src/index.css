@@ -405,7 +405,7 @@ textarea {
 }
 
 /* ===== HANDLES ===== */
-/* Scoped under .react-flow: reactflow/dist/style.css loads after this file,
+/* Scoped under .react-flow: @xyflow/react/dist/style.css loads after this file,
    so bare selectors lose to its defaults (white handle ring, 16px buttons). */
 .react-flow .react-flow__handle {
   width: 5px;
@@ -427,15 +427,8 @@ textarea {
   border: 1px solid var(--border-subtle) !important;
   border-radius: var(--radius-md);
   overflow: hidden;
-  opacity: 0.55;
-  transition: opacity 0.2s ease;
   box-shadow: none !important;
   backdrop-filter: blur(12px);
-}
-
-.react-flow__controls:hover,
-.react-flow__controls:focus-within {
-  opacity: 1;
 }
 
 .react-flow .react-flow__controls-button {

@@ -5,6 +5,9 @@ import react from '@vitejs/plugin-react';
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // XYFlow ships a compatibility shim for React 17/18. We use the
+  // compiler runtime already included with our React 19 dependency.
+  resolve: { alias: { 'react-compiler-runtime': 'react/compiler-runtime' } },
   publicDir: mode === 'offline' ? false : 'public',
   build:
     mode === 'offline'
@@ -15,16 +18,18 @@ export default defineConfig(({ mode }) => ({
           // One file by design. Keep the regular build's 500 KB warning.
           chunkSizeWarningLimit: 950,
           modulePreload: false,
-          rollupOptions: { output: { inlineDynamicImports: true } },
+          rolldownOptions: { output: { codeSplitting: false } },
         }
       : {
-          rollupOptions: {
+          rolldownOptions: {
             output: {
               // Keep stable vendor code cacheable across UI releases.
-              manualChunks(id) {
-                if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
-                if (/node_modules\/(@reactflow|reactflow|d3-[^/]+|zustand)\//.test(id)) return 'canvas';
-                if (/node_modules\/(dagre|graphlib|lodash)\//.test(id)) return 'dagre';
+              codeSplitting: {
+                groups: [
+                  { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 30 },
+                  { name: 'canvas', test: /node_modules\/(@xyflow|d3-[^/]+|zustand)\//, priority: 20 },
+                  { name: 'dagre', test: /node_modules\/@dagrejs\//, priority: 10 },
+                ],
               },
             },
           },

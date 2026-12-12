@@ -45,12 +45,6 @@ const nodeInteractionState = {
   resetInteractionState: vi.fn(),
 };
 
-vi.mock('reactflow', () => ({
-  ReactFlowProvider: ({ children }) => <>{children}</>,
-  useNodesState: () => [[], vi.fn(), vi.fn()],
-  useEdgesState: () => [[], vi.fn(), vi.fn()],
-}));
-
 vi.mock('./hooks/useTheme', () => ({
   useTheme: () => ({ theme: 'dark', toggleTheme: vi.fn() }),
 }));
@@ -96,21 +90,7 @@ vi.mock('./hooks/useGraphData', () => ({
   useGraphData: () => graphDataState,
 }));
 
-vi.mock('./components/GraphViewer', () => ({
-  default: ({ nodes = [], onLoadDemo }) =>
-    nodes.length === 0 ? (
-      <div>
-        <div>Visualize your codebase</div>
-        {onLoadDemo ? (
-          <button type="button" onClick={() => onLoadDemo()}>
-            load-demo
-          </button>
-        ) : null}
-      </div>
-    ) : (
-      <div>GraphViewer</div>
-    ),
-}));
+vi.mock('./components/GraphViewer', () => ({ default: () => <div>GraphViewer</div> }));
 
 vi.mock('./utils/loadDemoGraph', () => ({
   loadDemoGraph: vi.fn(),
@@ -252,7 +232,7 @@ describe('App upload flow', () => {
     expect(screen.queryByText('CodePanel:closed')).not.toBeInTheDocument();
     expect(screen.queryByText('ChatDrawer:closed')).not.toBeInTheDocument();
     expect(screen.queryByText('LearningPath:closed')).not.toBeInTheDocument();
-    expect(screen.getByText('Visualize your codebase')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /follow a change/i })).toBeInTheDocument();
     expect(screen.queryByText('SearchBar')).not.toBeInTheDocument();
     expect(screen.queryByText('SimulationControls')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Learning Path' })).not.toBeInTheDocument();
@@ -268,7 +248,7 @@ describe('App upload flow', () => {
       expect(globalThis.fetch).toHaveBeenCalledWith('/api/ai-config');
     });
 
-    await user.click(screen.getByText('load-demo'));
+    await user.click(screen.getByRole('button', { name: /explore demo/i }));
 
     await waitFor(() => {
       expect(loadDemoGraph).toHaveBeenCalledTimes(1);
@@ -383,7 +363,7 @@ describe('App upload flow', () => {
 
     render(<App />);
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith('/api/ai-config'));
-    await user.click(screen.getByText('load-demo'));
+    await user.click(screen.getByRole('button', { name: /explore demo/i }));
 
     await waitFor(() => expect(loadDemoAiContent).toHaveBeenCalledTimes(1));
   });
@@ -401,7 +381,7 @@ describe('App upload flow', () => {
     // Before the demo loads, the key-required warning is shown.
     expect(await screen.findByText('Key Needed')).toBeInTheDocument();
 
-    await user.click(screen.getByText('load-demo'));
+    await user.click(screen.getByText('Modal Demo'));
 
     // The zero-key demo serves pre-baked AI content, so the "Key Needed"
     // warning must disappear to match the "No upload, no API key" promise.

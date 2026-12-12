@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { useLocale } from '../i18n/locale';
-import { Handle, Position } from 'reactflow';
+import { Handle, Position } from '@xyflow/react';
 
 import { getShortName } from '../utils/stringUtils';
 import { IconFile, NodeTypeIcon } from './icons';

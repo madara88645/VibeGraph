@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-vi.mock('reactflow', () => ({
+vi.mock('@xyflow/react', () => ({
   Handle: ({ type }) => <div data-testid={`${type}-handle`} />,
   Position: { Top: 'top', Bottom: 'bottom' },
 }));
@@ -14,6 +14,8 @@ import CustomNode from './CustomNode';
 import ExplanationPanel from './ExplanationPanel';
 
 describe('light theme readability regressions', () => {
+  // Assert the declared token. getComputedStyle() in jsdom resolves missing
+  // variables to a fallback because this test does not load the app stylesheet.
   it('renders node text with theme variables instead of fixed dark-mode colors', () => {
     render(
       <CustomNode
@@ -24,12 +26,12 @@ describe('light theme readability regressions', () => {
           lineno: 56,
           type: 'function',
         }}
-      />
+      />,
     );
 
-    expect(screen.getByText('parse_project')).toHaveStyle('color: var(--text-primary)');
-    expect(screen.getByText(/upload\.py/)).toHaveStyle('color: var(--text-secondary)');
-    expect(screen.getByText('L56')).toHaveStyle('color: var(--text-muted)');
+    expect(screen.getByText('parse_project').style.color).toBe('var(--text-primary)');
+    expect(screen.getByText(/upload\.py/).style.color).toBe('var(--text-secondary)');
+    expect(screen.getByText('L56').style.color).toBe('var(--text-muted)');
   });
 
   it('renders explanation copy with theme variables instead of fixed washed-out colors', () => {
@@ -54,10 +56,10 @@ describe('light theme readability regressions', () => {
         loading={false}
         onClose={() => {}}
         fetchExplanation={() => {}}
-      />
+      />,
     );
 
-    expect(screen.getByRole('tabpanel')).toHaveStyle('color: var(--text-secondary)');
-    expect(screen.getByText(/Takeaway/i)).toHaveStyle('color: var(--text-primary)');
+    expect(screen.getByRole('tabpanel').style.color).toBe('var(--text-secondary)');
+    expect(screen.getByText(/Takeaway/i).style.color).toBe('var(--text-primary)');
   });
 });

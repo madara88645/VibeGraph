@@ -29,9 +29,9 @@ const { graphDataState, mockOnResetSimulation, mockSetIsPlaying } = vi.hoisted((
 });
 
 // Setup minimal mocks for reactflow and other non-layout hooks
-vi.mock('reactflow', () => {
+vi.mock('@xyflow/react', () => {
   return {
-    default: ({ nodes, onNodeClick }) => (
+    ReactFlow: ({ nodes, onNodeClick }) => (
       <div data-testid="reactflow">
         {nodes.map((node) => (
           <button key={node.id} onClick={(e) => onNodeClick?.(e, node)}>
@@ -40,21 +40,6 @@ vi.mock('reactflow', () => {
         ))}
       </div>
     ),
-    ReactFlowProvider: ({ children }) => <>{children}</>,
-    useNodesState: (initial) => {
-      const [ns, setNs] = mockReact.useState(initial || []);
-      return [ns, setNs, vi.fn()];
-    },
-    useEdgesState: (initial) => {
-      const [es, setEs] = mockReact.useState(initial || []);
-      return [es, setEs, vi.fn()];
-    },
-    useReactFlow: () => ({
-      getNodes: () => [],
-      getEdges: () => [],
-      setNodes: vi.fn(),
-      setEdges: vi.fn(),
-    }),
     MiniMap: () => null,
     Controls: () => null,
     Background: () => null,
@@ -161,7 +146,7 @@ describe('Layout Regression Test for Issue #435', () => {
     });
 
     // 1. Select a node in the graph
-    const nodeBtn = screen.getByText('Click node-1');
+    const nodeBtn = await screen.findByText('Click node-1');
     await user.click(nodeBtn);
 
     // Wait for explanation panel to open

@@ -6,7 +6,7 @@ import CustomNode from './CustomNode';
 // reactflow's <Handle> throws when rendered outside a ReactFlow provider, and
 // the graph runtime is irrelevant to the type/language rendering under test.
 // Stub the two symbols CustomNode imports so the node renders standalone.
-vi.mock('reactflow', () => ({
+vi.mock('@xyflow/react', () => ({
   Handle: () => null,
   Position: { Top: 'top', Bottom: 'bottom' },
 }));

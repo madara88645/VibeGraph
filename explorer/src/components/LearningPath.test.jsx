@@ -3,10 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('reactflow', () => ({
-  useReactFlow: () => ({ fitView: vi.fn() }),
-}));
-
 // Keep the real helper by default (so existing fetch-based tests work), but make
 // it spy-able so we can drive the retry-exhausted / Retry-button UI directly
 // without waiting on real backoff timers.

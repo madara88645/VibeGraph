@@ -1,10 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { Background, Controls, MiniMap } from 'reactflow';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactFlow, Background, Controls, MiniMap } from '@xyflow/react';
 import { ChevronDown, Download, FileJson, Image, PenTool } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
 import { useLocale } from '../i18n/locale';
 import { exportAsPng, exportAsSvg } from '../utils/exportGraph';
-import Welcome from '../workspace/Welcome';
+import '@xyflow/react/dist/style.css';
 import CustomNode from './CustomNode';
 import { fitOptions, watchViewport } from '../workspace/camera';
 
@@ -102,24 +102,50 @@ function ExportMenu({ graphRef, onSnapshot }) {
   );
 }
 
-function GraphViewer({
-  nodes,
-  edges,
-  focusId,
-  graphMeta,
-  onNodesChange,
-  onEdgesChange,
-  onNodeClick,
-  onRequestUpload,
-  onLoadDemo,
-  isDemoLoading,
-  onImport,
-  onSnapshot,
-  projectLoaded,
-}) {
+function GraphViewer({ nodes, edges, focusId, graphMeta, setNodes, setEdges, onNodeClick, onSnapshot }) {
   const { t } = useLocale();
   const host = useRef(null);
   const flow = useRef(null);
+  const onNodesChange = useCallback(
+    (changes) => setNodes((current) => changes.applyTo(current)),
+    [setNodes],
+  );
+  const onEdgesChange = useCallback(
+    (changes) => setEdges((current) => changes.applyTo(current)),
+    [setEdges],
+  );
+  const labels = useMemo(
+    () => ({
+      'controls.ariaLabel': t('Map controls', 'Harita kontrolleri'),
+      'controls.zoomIn.ariaLabel': t('Zoom in', 'Yakınlaştır'),
+      'controls.zoomOut.ariaLabel': t('Zoom out', 'Uzaklaştır'),
+      'controls.fitView.ariaLabel': t('Fit map', 'Haritayı sığdır'),
+      'minimap.ariaLabel': t('Map overview', 'Haritaya genel bakış'),
+      'node.a11yDescription.default': t(
+        'Press Enter or Space to inspect a symbol. Use the arrow keys to reposition it. Escape clears the selection.',
+        'Simgeyi incelemek için Enter veya Boşluk tuşuna bas. Ok tuşlarıyla taşı, Escape ile seçimi kaldır.',
+      ),
+      'edge.a11yDescription.default': t(
+        'Press Enter or Space to select a connection. Escape clears the selection.',
+        'Bağlantıyı seçmek için Enter veya Boşluk tuşuna bas. Escape ile seçimi kaldır.',
+      ),
+      'node.a11yDescription.ariaLiveMessage': ({ x, y }) =>
+        t(`Symbol moved to ${x}, ${y}`, `Simgenin konumu ${x}, ${y} oldu`),
+    }),
+    [t],
+  );
+  // Flow handles keyboard selection and movement. Also open the same
+  // inspector that pointer users get, without affecting map controls.
+  function inspectOnKey(event) {
+    if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+    const id = event.target.closest('.react-flow__node')?.dataset.id;
+    if (!id) return;
+    const node = nodes.find((item) => item.id === id);
+    if (node) {
+      event.preventDefault();
+      onNodeClick?.(event, node);
+    }
+  }
   const displayed = useMemo(
     () =>
       focusId
@@ -133,17 +159,7 @@ function GraphViewer({
   useEffect(() => {
     if (!host.current || !nodeKeys) return;
     return watchViewport(host.current, flow, focusId, nodes.length);
-  }, [nodeKeys, focusId, nodes.length, projectLoaded]);
-  if (projectLoaded === false || (!nodes.length && !projectLoaded)) {
-    return (
-      <Welcome
-        onRequestUpload={onRequestUpload}
-        onLoadDemo={onLoadDemo}
-        isDemoLoading={isDemoLoading}
-        onImport={onImport}
-      />
-    );
-  }
+  }, [nodeKeys, focusId, nodes.length]);
   if (!nodes.length)
     return (
       <div role="status" className="ep-state">
@@ -160,8 +176,9 @@ function GraphViewer({
           )}
         </div>
       )}
-      <div ref={host} className="canvas-content">
+      <div ref={host} className="canvas-content" onKeyDown={inspectOnKey}>
         <ReactFlow
+          ariaLabelConfig={labels}
           nodes={displayed}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -182,7 +199,7 @@ function GraphViewer({
           {nodes.length >= 12 && (
             <MiniMap nodeColor={minimapColor} nodeBorderRadius={3} maskColor="rgba(40,60,90,0.13)" />
           )}
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} fitViewOptions={fitOptions} />
           <Background variant="dots" color="var(--vg-dot)" gap={21} size={1.1} />
         </ReactFlow>
       </div>
