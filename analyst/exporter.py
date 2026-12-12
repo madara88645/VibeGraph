@@ -6,9 +6,6 @@ from typing import Dict, Any
 
 
 class GraphExporter:
-    def __init__(self):
-        pass
-
     def export_to_react_flow(
         self,
         graph: nx.DiGraph,
@@ -100,15 +97,37 @@ class GraphExporter:
 
         # Convert edges
         _t_edges = time.perf_counter() if _profile is not None else 0.0
+        dependencies_from_graph = []
         for u, v, data in graph.edges(data=True):
             if kept is not None and (u not in kept or v not in kept):
                 continue
+            if data.get("edge_type") == "imports":
+                dependencies_from_graph.append(
+                    {
+                        "source_file": graph.nodes[u]["file"],
+                        "target_file": graph.nodes[v]["file"],
+                        "imports": data.get("imports", []),
+                    }
+                )
             edge_dict = {
                 "id": f"e{u}-{v}",
                 "source": u,
                 "target": v,
-                "animated": True,
-                "data": {"is_cycle_edge": (u, v) in cycle_edges},
+                "animated": False,
+                "data": {
+                    "is_cycle_edge": (u, v) in cycle_edges,
+                    "kind": data.get("edge_type", "calls"),
+                    **{
+                        k: data[k]
+                        for k in (
+                            "resolution",
+                            "call_sites",
+                            "call_count",
+                            "render_sites",
+                        )
+                        if k in data
+                    },
+                },
             }
             edges.append(edge_dict)
 
@@ -134,6 +153,8 @@ class GraphExporter:
             _profile["export_edge_count"] = len(edges)
 
         # ---- file_dependencies (optional) ----
+        if dependencies_from_graph:
+            output_data["file_dependencies"] = dependencies_from_graph
         if dependencies:
             file_deps = []
             for dep_info in dependencies:
@@ -160,3 +181,37 @@ class GraphExporter:
                 json.dump(output_data, f, indent=2)
 
         return output_data
+
+
+def portable_snapshot(graph: nx.DiGraph, name: str) -> dict[str, Any]:
+    """Project structure only. No server handles, comments or source bodies."""
+    data = GraphExporter().export_to_react_flow(graph, max_nodes=10000)
+    keys = {
+        "label",
+        "type",
+        "language",
+        "path",
+        "lineno",
+        "end_lineno",
+        "loc",
+        "entry_point",
+        "api_boundary",
+        "side_effect_boundary",
+        "fingerprint",
+    }
+    return {
+        "format": "vibegraph/1",
+        "name": name,
+        "meta": data["meta"],
+        "nodes": [
+            {
+                "id": node["id"],
+                "data": {k: v for k, v in node["data"].items() if k in keys},
+            }
+            for node in data["nodes"]
+        ],
+        "edges": [
+            {"source": edge["source"], "target": edge["target"], "data": edge["data"]}
+            for edge in data["edges"]
+        ],
+    }

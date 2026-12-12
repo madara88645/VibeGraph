@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import AISettingsModal from './AISettingsModal';
 
 describe('AISettingsModal', () => {
-  it('renders ASCII-only guidance and lower-cost model options', () => {
+  it('shows the provider destination, a no-code connection check and exact allowed model IDs', () => {
     render(
       <AISettingsModal
         isOpen
@@ -30,20 +30,11 @@ describe('AISettingsModal', () => {
       />
     );
 
-    expect(
-      screen.getByText(
-        'Your OpenRouter key is kept in this browser tab and sent with each AI request to the VibeGraph server, which passes it to OpenRouter. The server does not store it.'
-      )
-    ).toBeInTheDocument();
-    expect(screen.getByText('Production requires your own key.')).toBeInTheDocument();
-    expect(screen.getByText('Available models are configured on the server.')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Supported now: deepseek-v4-flash, qwen3-coder-30b-a3b-instruct, gemini-3.1-flash-lite, claude-sonnet-4.6'
-      )
-    ).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'qwen3-coder-30b-a3b-instruct' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'deepseek-v4-flash' })).toBeInTheDocument();
+    expect(screen.getByText(/This tab keeps your key for OpenRouter/)).toHaveTextContent('openrouter.ai');
+    expect(screen.getByText(/without sending code/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check connection' })).toBeDisabled();
+    expect(screen.getByRole('option', { name: 'qwen/qwen3-coder-30b-a3b-instruct' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'deepseek/deepseek-v4-flash' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /grok-4\.1-fast/i })).not.toBeInTheDocument();
   });
 
@@ -68,7 +59,7 @@ describe('AISettingsModal', () => {
       />
     );
 
-    const clearKeyButton = screen.getByRole('button', { name: 'Key is already clear' });
+    const clearKeyButton = screen.getByRole('button', { name: 'Clear Key' });
     expect(clearKeyButton).toBeDisabled();
     expect(clearKeyButton.closest('span')).toHaveAttribute('title', 'Key is already clear');
   });

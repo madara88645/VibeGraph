@@ -1,397 +1,304 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { embeddedMap, offline } from '../workspace/offline';
+import { useState, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { getLayoutedElements } from '../utils/layout';
+import { indexGraph, selectView, pathOf } from '../workspace/graph';
 
-const GRAPH_CACHE_SCHEMA_VERSION = 3;
-const GRAPH_CACHE_SOURCE = 'user_upload';
-const PERF_DEBUG = import.meta.env.DEV;
+import { parseSnapshot, reviewChanges } from '../workspace/snapshot';
+
+const startLocal = () => !offline && new URLSearchParams(window.location.search).get('project') === 'local';
+const CACHE = 'vg_v1_graph';
+const SCHEMA = 4;
+// Preserve only structure and the temporary handle required by /api/snippet.
+// In particular, docstrings and any future source fields stay out of storage.
+const RESUME_FIELDS = new Set([
+  'label',
+  'type',
+  'language',
+  'path',
+  'file',
+  'lineno',
+  'end_lineno',
+  'loc',
+  'entry_point',
+  'api_boundary',
+  'side_effect_boundary',
+  'fingerprint',
+  'module',
+]);
+function resumeData(project) {
+  return {
+    ...project,
+    nodes: project.nodes.map(({ id, type, data }) => ({
+      id,
+      type,
+      data: Object.fromEntries(Object.entries(data).filter(([key]) => RESUME_FIELDS.has(key))),
+    })),
+  };
+}
+const UPLOAD = 'user_upload';
+const DEFAULT_VIEW = {};
+const mobile = () => window.matchMedia?.('(max-width: 740px)');
+function observeWidth(callback) {
+  const query = mobile();
+  query?.addEventListener?.('change', callback);
+  return () => query?.removeEventListener?.('change', callback);
+}
+const isCompact = () => !!mobile()?.matches;
+
+const empty = {
+  nodes: [],
+  edges: [],
+  fileDependencies: null,
+  selectedFile: null,
+  graphMeta: null,
+  source: '',
+  name: '',
+};
 
 function normalizeGraphMeta(meta) {
-    if (!meta || typeof meta !== 'object') {
-        return null;
-    }
+  if (!meta || typeof meta !== 'object') return null;
+  const count = (key) => (Number.isFinite(meta[key]) ? meta[key] : 0);
+  return {
+    truncated: meta.truncated === true,
+    ...(meta.incomplete ? { incomplete: true } : {}),
+    total_nodes: count('total_nodes'),
+    total_edges: count('total_edges'),
+    kept_nodes: count('kept_nodes'),
+    kept_edges: count('kept_edges'),
+    budget: Number.isFinite(meta.budget) ? meta.budget : null,
+  };
+}
 
+function clearCache() {
+  try {
+    localStorage.removeItem(CACHE);
+  } catch {
+    /* Storage disabled */
+  }
+}
+
+function firstFile(nodes) {
+  return (
+    (
+      nodes.find((n) => n.data?.api_boundary && n.data.file) ||
+      nodes.find((n) => n.data?.entry_point && n.data.file) ||
+      nodes.find((n) => n.data?.file)
+    )?.data.file || null
+  );
+}
+
+function restore() {
+  if (startLocal() || offline) return empty;
+  try {
+    const stored = JSON.parse(localStorage.getItem(CACHE));
+    if (!stored) return empty;
+    if (
+      stored.schemaVersion !== SCHEMA ||
+      stored.source !== UPLOAD ||
+      !Array.isArray(stored.nodes) ||
+      !stored.nodes.every((n) => n?.id && n?.data) ||
+      !Array.isArray(stored.edges)
+    ) {
+      clearCache();
+      return empty;
+    }
     return {
-        truncated: meta.truncated === true,
-        total_nodes: Number.isFinite(meta.total_nodes) ? meta.total_nodes : 0,
-        total_edges: Number.isFinite(meta.total_edges) ? meta.total_edges : 0,
-        kept_nodes: Number.isFinite(meta.kept_nodes) ? meta.kept_nodes : 0,
-        kept_edges: Number.isFinite(meta.kept_edges) ? meta.kept_edges : 0,
-        budget: Number.isFinite(meta.budget) ? meta.budget : null,
+      ...stored,
+      selectedFile: firstFile(stored.nodes),
+      graphMeta: normalizeGraphMeta(stored.graphMeta),
     };
+  } catch {
+    clearCache();
+    return empty;
+  }
 }
 
-function getInitialSelectedFile(nodes) {
-    let firstFile = null;
-    let entryFile = null;
-
-    // PERFORMANCE OPTIMIZATION (Bolt): Replaced O(N) .forEach and Set construction
-    // with an imperative loop that breaks early once an entry point is found.
-    const len = nodes.length;
-    for (let i = 0; i < len; i++) {
-        const node = nodes[i];
-        const file = node.data?.file;
-        if (!file) {
-            continue;
-        }
-
-        if (!firstFile) {
-            firstFile = file;
-        }
-
-        if (node.data?.entry_point) {
-            entryFile = file;
-            break; // We found the entry point, no need to keep searching
-        }
-    }
-
-    return entryFile || firstFile || null;
+function prepare(result, source) {
+  if (!result.nodes?.length) return empty;
+  const nodes = result.nodes.map((n) => ({
+    ...n,
+    type: 'custom',
+    data: {
+      ...n.data,
+      file: n.data.file || n.data.original_data?.file || null,
+      lineno: n.data.lineno || n.data.original_data?.lineno,
+      entry_point: !!n.data.entry_point,
+    },
+  }));
+  const first = source === 'demo' ? nodes.find((n) => n.id === 'handle_request')?.data.file : null;
+  const name =
+    source === 'demo'
+      ? 'Daily Planner'
+      : result.name || pathOf(nodes.find((n) => n.data.file)).split('/')[0] || 'Project';
+  return {
+    schemaVersion: SCHEMA,
+    nodes,
+    edges: result.edges || [],
+    name,
+    source,
+    selectedFile: first || firstFile(nodes),
+    fileDependencies: result.file_dependencies || null,
+    graphMeta: normalizeGraphMeta(
+      result.warnings?.length ? { ...result.meta, incomplete: true } : result.meta,
+    ),
+  };
 }
 
-function readCachedGraph(cacheKey) {
-    const emptyGraph = {
-        nodes: [],
-        edges: [],
-        fileDependencies: null,
-        selectedFile: null,
-        graphMeta: null,
+function layout(index, visible, file, anchor, compact) {
+  const roots = new Set(index.roots.map((n) => n.id));
+  const nodes = visible.nodes.map((n) => ({
+    ...n,
+    className: [
+      n.id === anchor ? 'anchor-node' : '',
+      file && n.data.file !== file ? 'external-ref' : '',
+    ].join(' '),
+    data: {
+      ...n.data,
+      isAnchor: n.id === anchor,
+      entry_point: roots.has(n.id),
+      isExternal: !!file && n.data.file !== file,
+      routeStep: visible.route?.length ? visible.route.indexOf(n.id) + 1 : null,
+      change: visible.review?.tags.get(n.id),
+      impactDistance: visible.impact?.distance.get(n.id),
+    },
+  }));
+  const edges = visible.edges.map((e) => {
+    const cycle = e.data?.is_cycle_edge;
+    const highlight = !!visible.route?.length;
+    const dashed = e.data?.kind && e.data.kind !== 'calls';
+    const jsx = e.data?.kind === 'renders';
+    const color = jsx
+      ? 'var(--vg-blue)'
+      : highlight
+        ? 'var(--primary-color)'
+        : cycle
+          ? 'var(--edge-cycle)'
+          : dashed
+            ? 'var(--edge-external)'
+            : 'var(--edge-internal)';
+    const style = {
+      stroke: color,
+      strokeWidth: highlight ? 2.35 : 1.7,
+      strokeDasharray: dashed ? '5 5' : undefined,
     };
-
-    try {
-        const cached = localStorage.getItem(cacheKey);
-        if (!cached) {
-            return emptyGraph;
-        }
-
-        const parseStart = PERF_DEBUG ? performance.now() : 0;
-        const {
-            schemaVersion,
-            source,
-            nodes,
-            edges,
-            fileDependencies,
-            graphMeta,
-        } = JSON.parse(cached);
-        if (PERF_DEBUG) {
-            console.debug('[perf] graph cache parse', {
-                parseMs: Number((performance.now() - parseStart).toFixed(2)),
-                bytes: cached.length,
-            });
-        }
-
-        if (schemaVersion !== GRAPH_CACHE_SCHEMA_VERSION || source !== GRAPH_CACHE_SOURCE) {
-            localStorage.removeItem(cacheKey);
-            return emptyGraph;
-        }
-
-        const safeNodes = Array.isArray(nodes) ? nodes : [];
-        const safeEdges = Array.isArray(edges) ? edges : [];
-        const safeDependencies = Array.isArray(fileDependencies) ? fileDependencies : null;
-
-        return {
-            nodes: safeNodes,
-            edges: safeEdges,
-            fileDependencies: safeDependencies,
-            selectedFile: getInitialSelectedFile(safeNodes),
-            graphMeta: normalizeGraphMeta(graphMeta),
-        };
-    } catch {
-        localStorage.removeItem(cacheKey);
-        return emptyGraph;
-    }
-}
-
-export function useGraphData(setNodes, setEdges) {
-    const cacheKey = 'vg_v1_graph';
-    const [initialGraph] = useState(() => readCachedGraph(cacheKey));
-
-    // All graph data (unfiltered)
-    const [allNodes, setAllNodes] = useState(initialGraph.nodes);
-    const [allEdges, setAllEdges] = useState(initialGraph.edges);
-    const [fileDependencies, setFileDependencies] = useState(initialGraph.fileDependencies);
-    const [graphMeta, setGraphMeta] = useState(initialGraph.graphMeta);
-
-    // O(1) Lookup Map for nodes
-    const allNodesMap = useMemo(() => {
-        const map = new Map();
-        for (let i = 0; i < allNodes.length; i++) {
-            map.set(allNodes[i].id, allNodes[i]);
-        }
-        return map;
-    }, [allNodes]);
-
-    // File selection
-    const [selectedFile, setSelectedFile] = useState(initialGraph.selectedFile);
-
-    // Compute file list and stats
-    const { files, nodeStats } = useMemo(() => {
-        const statsMap = {};
-        allNodes.forEach(n => {
-            const f = n.data?.file || '_external';
-            if (!statsMap[f]) statsMap[f] = { count: 0, hasEntry: false, types: {} };
-            statsMap[f].count++;
-            if (n.data?.entry_point) statsMap[f].hasEntry = true;
-            const t = n.data?.type || 'default';
-            statsMap[f].types[t] = (statsMap[f].types[t] || 0) + 1;
-        });
-
-        const fileList = Object.keys(statsMap).sort((a, b) => {
-            if (statsMap[a].hasEntry && !statsMap[b].hasEntry) return -1;
-            if (!statsMap[a].hasEntry && statsMap[b].hasEntry) return 1;
-            return a.localeCompare(b);
-        });
-
-        return { files: fileList, nodeStats: statsMap };
-    }, [allNodes]);
-
-    const handleUploadSuccess = useCallback((result, resetGhostStateCallback, source = GRAPH_CACHE_SOURCE) => {
-        const { nodes: newNodes, edges: newEdges, file_dependencies: newFileDependencies } = result;
-        const safeNodes = Array.isArray(newNodes) ? newNodes : [];
-        const safeEdges = Array.isArray(newEdges) ? newEdges : [];
-        const safeGraphMeta = normalizeGraphMeta(result.meta);
-
-        if (safeNodes.length === 0) {
-            setSelectedFile(null);
-            setAllNodes([]);
-            setAllEdges([]);
-            setFileDependencies(null);
-            setGraphMeta(null);
-            setNodes([]);
-            setEdges([]);
-            localStorage.removeItem(cacheKey);
-
-            if (resetGhostStateCallback) {
-                resetGhostStateCallback();
-            }
-            return;
-        }
-
-        // Process nodes to match the "custom" type and add metadata
-        const customNodes = safeNodes.map(n => ({
-            ...n,
-            type: 'custom',
-            data: {
-                ...n.data,
-                file: n.data.file || n.data.original_data?.file || null,
-                lineno: n.data.lineno || n.data.original_data?.lineno,
-                entry_point: n.data.entry_point || false,
-            }
-        }));
-
-        // Auto-select the first file from the new project
-        const filesSet = new Set();
-        customNodes.forEach(n => {
-            if (n.data.file) filesSet.add(n.data.file);
-        });
-
-        const newFiles = [...filesSet];
-        setSelectedFile(newFiles[0] || null);
-
-        setAllNodes(customNodes);
-        setAllEdges(safeEdges);
-        setFileDependencies(Array.isArray(newFileDependencies) ? newFileDependencies : null);
-        setGraphMeta(safeGraphMeta);
-
-        try {
-            const stringifyStart = PERF_DEBUG ? performance.now() : 0;
-            const payload = JSON.stringify({
-                schemaVersion: GRAPH_CACHE_SCHEMA_VERSION,
-                source,
-                nodes: customNodes,
-                edges: safeEdges,
-                fileDependencies: Array.isArray(newFileDependencies) ? newFileDependencies : null,
-                graphMeta: safeGraphMeta,
-            });
-            localStorage.setItem(cacheKey, payload);
-            if (PERF_DEBUG) {
-                console.debug('[perf] graph cache stringify', {
-                    stringifyMs: Number((performance.now() - stringifyStart).toFixed(2)),
-                    bytes: payload.length,
-                });
-            }
-        } catch { /* ignore */ }
-
-        // Provide a callback to reset external state (like ghost runner, selections)
-        if (resetGhostStateCallback) {
-            resetGhostStateCallback();
-        }
-    }, [cacheKey, setAllNodes, setAllEdges, setEdges, setNodes, setSelectedFile]);
-
-    // Filter nodes/edges when file selection changes
-    useEffect(() => {
-        if (allNodes.length === 0) {
-            setNodes([]);
-            setEdges([]);
-            return;
-        }
-
-        // Show all nodes when no file is selected
-        if (!selectedFile) {
-            const layoutStart = PERF_DEBUG ? performance.now() : 0;
-            const layouted = getLayoutedElements(
-                allNodes.map(n => ({ ...n })),
-                allEdges
-            );
-            if (PERF_DEBUG) {
-                console.debug('[perf] graph layout all-files', {
-                    layoutMs: Number((performance.now() - layoutStart).toFixed(2)),
-                    nodeCount: allNodes.length,
-                    edgeCount: allEdges.length,
-                });
-            }
-            setNodes(layouted.nodes);
-            setEdges(layouted.edges);
-            return;
-        }
-
-        const fileNodeIds = new Set();
-        const fileNodes = [];
-        for (let i = 0; i < allNodes.length; i++) {
-            const n = allNodes[i];
-            const nFile = n.data?.file || '_external';
-            if (nFile === selectedFile) {
-                fileNodeIds.add(n.id);
-                fileNodes.push(n);
-            }
-        }
-
-        const relevantEdges = [];
-        for (let i = 0; i < allEdges.length; i++) {
-            const e = allEdges[i];
-            if (fileNodeIds.has(e.source) || fileNodeIds.has(e.target)) {
-                relevantEdges.push(e);
-            }
-        }
-
-        // PERFORMANCE OPTIMIZATION (Bolt): Replaced .filter().forEach().map() chain over allEdges
-        // with a single imperative for-loop. This prevents allocating multiple intermediate arrays
-        // and avoids redundant O(N) passes.
-        const externalNodeIds = new Set();
-        const styledEdges = [];
-
-        for (let i = 0; i < relevantEdges.length; i++) {
-            const e = relevantEdges[i];
-            if (!fileNodeIds.has(e.source)) externalNodeIds.add(e.source);
-            if (!fileNodeIds.has(e.target)) externalNodeIds.add(e.target);
-
-            const isInternal = fileNodeIds.has(e.source) && fileNodeIds.has(e.target);
-            const isCycle = e.data?.is_cycle_edge === true;
-
-            if (isCycle) {
-                const style = { stroke: 'var(--edge-cycle)', strokeWidth: 2, strokeDasharray: '8 4' };
-                styledEdges.push({
-                    ...e,
-                    style,
-                    animated: true,
-                    className: 'cycle-edge',
-                    label: '\u27F3',
-                    labelStyle: { fill: 'var(--edge-cycle)', fontSize: 12 },
-                    data: {
-                        ...e.data,
-                        ghostBaseClassName: 'cycle-edge',
-                        ghostBaseAnimated: true,
-                        ghostBaseStyle: style,
-                    },
-                });
-            } else {
-                // Theme tokens (index.css → --edge-*), so edges follow light/dark.
-                const style = isInternal
-                    ? { stroke: 'var(--edge-internal)', strokeWidth: 2 }
-                    : { stroke: 'var(--edge-external)', strokeWidth: 1.5, strokeDasharray: '5 5' };
-                const className = isInternal ? '' : 'external-edge';
-                styledEdges.push({
-                    ...e,
-                    style,
-                    animated: false,
-                    className,
-                    data: {
-                        ...e.data,
-                        ghostBaseClassName: className,
-                        ghostBaseAnimated: false,
-                        ghostBaseStyle: style,
-                    },
-                });
-            }
-        }
-
-        // PERFORMANCE OPTIMIZATION (Bolt): Replaced .filter().map() chain with a single
-        // imperative for-loop. This prevents allocating an intermediate array and avoids
-        // a redundant O(N) pass over allNodes when building the external nodes list.
-        const externalNodes = [];
-        for (let i = 0; i < allNodes.length; i++) {
-            const n = allNodes[i];
-            if (externalNodeIds.has(n.id)) {
-                externalNodes.push({
-                    ...n,
-                    className: 'external-ref',
-                    data: { ...n.data, isExternal: true },
-                });
-            }
-        }
-
-        const combinedNodes = [...fileNodes, ...externalNodes];
-
-        const layoutStart = PERF_DEBUG ? performance.now() : 0;
-        const layouted = getLayoutedElements(
-            combinedNodes.map(n => ({ ...n })),
-            styledEdges
-        );
-        if (PERF_DEBUG) {
-            console.debug('[perf] graph layout filtered-file', {
-                layoutMs: Number((performance.now() - layoutStart).toFixed(2)),
-                selectedFile,
-                nodeCount: combinedNodes.length,
-                edgeCount: styledEdges.length,
-            });
-        }
-
-        setNodes(layouted.nodes);
-        setEdges(layouted.edges);
-    }, [selectedFile, allNodes, allEdges, setNodes, setEdges]);
-
-    // PERFORMANCE OPTIMIZATION (Bolt): Compute degree map here based on the filtered subgraph (`relevantEdges`),
-    // rather than in useGhostRunner where `edges` changes visually every animation tick.
-    // This perfectly preserves the localized hub logic while completely eliminating O(E) redundant Map allocations.
-    const currentDegreeMap = useMemo(() => {
-        const dMap = new Map();
-        if (allNodes.length === 0 || !allEdges) return dMap;
-
-        // PERFORMANCE OPTIMIZATION (Bolt): Replaced .filter().forEach() chain with a single
-        // imperative for-loop. This avoids creating an intermediate array and saves an O(N) pass.
-        if (selectedFile) {
-            const fileNodeIds = new Set();
-            for (let i = 0; i < allNodes.length; i++) {
-                const nFile = allNodes[i].data?.file || '_external';
-                if (nFile === selectedFile) fileNodeIds.add(allNodes[i].id);
-            }
-            for (let i = 0; i < allEdges.length; i++) {
-                const e = allEdges[i];
-                if (fileNodeIds.has(e.source) || fileNodeIds.has(e.target)) {
-                    dMap.set(e.source, (dMap.get(e.source) || 0) + 1);
-                    dMap.set(e.target, (dMap.get(e.target) || 0) + 1);
-                }
-            }
-        } else {
-            for (let i = 0; i < allEdges.length; i++) {
-                const e = allEdges[i];
-                dMap.set(e.source, (dMap.get(e.source) || 0) + 1);
-                dMap.set(e.target, (dMap.get(e.target) || 0) + 1);
-            }
-        }
-        return dMap;
-    }, [selectedFile, allNodes, allEdges]);
-
+    const className = highlight ? 'route-edge' : cycle ? 'cycle-edge' : dashed ? 'external-edge' : '';
     return {
-        cacheKey,
-        allNodes,
-        allNodesMap,
-        allEdges,
-        selectedFile,
-        setSelectedFile,
-        files,
-        nodeStats,
-        fileDependencies,
-        graphMeta,
-        handleUploadSuccess,
-        currentDegreeMap
+      ...e,
+      className,
+      style,
+      animated: false,
+      ...(jsx
+        ? {
+            ariaLabel: 'JSX · ' + e.source + ' → ' + e.target,
+            label: 'JSX',
+            labelStyle: { fill: 'var(--vg-blue)', fontWeight: 600, fontSize: 10 },
+            labelBgStyle: { fill: 'var(--vg-paper)' },
+          }
+        : {}),
+      markerEnd: { type: 'arrowclosed', width: 15, height: 15, color },
+      data: { ...e.data, ghostBaseClassName: className, ghostBaseAnimated: false, ghostBaseStyle: style },
     };
+  });
+  return getLayoutedElements(nodes, edges, compact);
+}
+
+export function useGraphData(
+  setNodes,
+  setEdges,
+  view = DEFAULT_VIEW,
+  baseline,
+  onLoadBaseline,
+  includeRenders = false,
+) {
+  const [project, setProject] = useState(restore);
+  const [selectedFile, setSelectedFile] = useState(project.selectedFile);
+  const { nodes, edges, name, source, graphMeta } = project;
+  const index = useMemo(() => indexGraph(nodes, edges, includeRenders), [nodes, edges, includeRenders]);
+  const compact = useSyncExternalStore(observeWidth, isCompact);
+  const review = useMemo(
+    () => (view.mode === 'compare' && baseline ? reviewChanges(baseline, index, view.depth) : null),
+    [index, baseline, view.mode, view.depth],
+  );
+  const visible = useMemo(
+    () => selectView(index, selectedFile, { ...view, compact, review }),
+    [index, selectedFile, view, compact, review],
+  );
+  const [localError, setLocalError] = useState(false);
+  useEffect(() => {
+    if (!startLocal() && !embeddedMap()) return;
+    const controller = new AbortController();
+    async function loadLocal() {
+      try {
+        const response = offline
+          ? new Response(embeddedMap())
+          : await fetch('/api/local-graph', { signal: controller.signal });
+        if (!response.ok) throw new Error('No local graph');
+        const raw = parseSnapshot(await response.text());
+        const next = prepare(raw, 'snapshot');
+        if (controller.signal.aborted || (!offline && !startLocal())) return;
+        setProject(next);
+        setSelectedFile(next.selectedFile);
+        if (raw.baseline) onLoadBaseline?.(raw.baseline);
+      } catch {
+        if (!controller.signal.aborted && (offline || startLocal())) setLocalError(true);
+      }
+    }
+    loadLocal();
+    return () => controller.abort();
+  }, [onLoadBaseline]);
+  const [storageWarning, setStorageWarning] = useState(false);
+
+  const handleUploadSuccess = useCallback((result, reset, source = UPLOAD) => {
+    const next = prepare(result, source);
+    if (startLocal()) {
+      const url = new URL(location.href);
+      url.searchParams.delete('project');
+      history.replaceState(history.state, '', url);
+    }
+    setLocalError(false);
+    setProject(next);
+    setSelectedFile(next.selectedFile);
+    setStorageWarning(false);
+    if (offline) {
+      reset?.();
+      return;
+    }
+    if (!next.nodes.length) clearCache();
+    else if (source === UPLOAD) {
+      try {
+        localStorage.setItem(CACHE, JSON.stringify(resumeData(next)));
+      } catch {
+        clearCache(); // Never restore a stale project after a failed write.
+        setStorageWarning(true);
+      }
+    }
+    reset?.();
+  }, []);
+
+  useEffect(() => {
+    const next = layout(index, visible, view.mode === 'map' ? selectedFile : null, view.anchor, compact);
+    setNodes(next.nodes);
+    setEdges(next.edges);
+  }, [index, visible, selectedFile, view.mode, view.anchor, setNodes, setEdges, compact]);
+
+  return {
+    cacheKey: CACHE,
+    allNodes: nodes,
+    allEdges: edges,
+    allNodesMap: index.byId,
+    files: index.files,
+    nodeStats: index.stats,
+    selectedFile,
+    setSelectedFile,
+    fileDependencies: project.fileDependencies || (index.dependencies.length ? index.dependencies : null),
+    graphMeta,
+    handleUploadSuccess,
+    currentDegreeMap: visible.degree,
+    index,
+    visible,
+    localError,
+    projectName: name,
+    source,
+    storageWarning,
+  };
 }

@@ -25,7 +25,7 @@ def test_mixed_language_project_upload():
 
     # 2. POST to /api/upload-project
     files = {"files": ("project.zip", buffer, "application/zip")}
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     # 3. Assert: response 200
     assert response.status_code == 200, (

@@ -1,6 +1,12 @@
 node_modules/
 explorer/node_modules/
 explorer/dist/
+explorer/dist-offline/
+coverage.xml
+*.vibegraph.json
+*.vibegraph.html
+!explorer/public/*.vibegraph.json
+/graph_data.json
 __pycache__/
 *.pyc
 .env
@@ -23,12 +29,8 @@ marketing-plan/
 .claude/
 .agents/
 
-# Demo-recording rig + raw captures (local-only, keep out of public repo)
-# (root package.json/lock are the Playwright demo rig — anchored with / so explorer/package.json stays tracked)
-# The Remotion rig that polishes the capture lives in /scripts/video and is ignored with it.
-# Exception: docs/screenshots/vibegraph-demo.{gif,mp4} are the finished README demo and ARE
-# committed — they do not match demo*.{gif,mp4}, so they stay tracked. Regenerate via
-# scripts/video/README.md.
+# Keep local capture tools and raw footage out of the repository.
+# The finished vibegraph-demo GIF and both MP4 tours live in docs/screenshots.
 /package.json
 /package-lock.json
 /scripts/

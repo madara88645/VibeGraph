@@ -11,7 +11,7 @@ const GHOST_TRAIL_EDGE_STYLE = { stroke: 'var(--ghost-edge-trail)', strokeWidth:
 const GHOST_NARRATION_TIMEOUT_MS = 20000;
 
 function isNavigableNode(node) {
-    return Boolean(node?.data?.file);
+    return Boolean(node?.data?.file) && (!node.data.type || ['function','class'].includes(node.data.type));
 }
 
 // ─── Traversal Strategy Functions ─────────────────────────────────────
@@ -37,7 +37,7 @@ function getOutgoingTargets(ctx) {
     const targets = [];
     for (let i = 0; i < edges.length; i++) {
         const e = edges[i];
-        if (e.source === currentActiveId) {
+        if ((!e.data?.kind || e.data.kind==='calls') && e.source === currentActiveId) {
             const targetNode = nodesMap.get(e.target);
             if (isNavigableNode(targetNode)) {
                 targets.push(targetNode);
@@ -60,7 +60,7 @@ function pickEntryPoint(ctx) {
         const n = nodes[i];
         if (isNavigableNode(n)) {
             fileNodes.push(n);
-            if (n.data?.entry_point) {
+            if (isNavigableNode(n) && n.data?.entry_point) {
                 entries.push(n);
                 if (!visitedSet.has(n.id)) {
                     unvisitedEntries.push(n);
@@ -135,7 +135,7 @@ const strategies = {
         for (let i = 0; i < nodes.length; i++) {
             const n = nodes[i];
             if (!visitedSet.has(n.id) && n.data?.file) {
-                if (n.data?.entry_point) {
+                if (isNavigableNode(n) && n.data?.entry_point) {
                     return n.id; // Immediate early exit for entry point
                 }
                 if (!firstUnvisited) {
@@ -376,7 +376,7 @@ export function useGhostRunner(
     setNodes,
     setEdges,
     setCodePanelNode,
-    { aiApiKey = '', selectedModel = '', aiReady = true } = {},
+    { aiApiKey = '', selectedModel = '', aiReady = false, provider, language } = {},
     currentDegreeMap
 ) {
     // Ghost Runner State
@@ -398,13 +398,14 @@ export function useGhostRunner(
     const activeNodeIdRef = useRef(null);
     const trailRef = useRef([]);
     const visitedSetRef = useRef(new Set());
+    const [visitedIds, setVisitedIds] = useState(() => new Set());
     const dfsStackRef = useRef([]);
     const fileQueueRef = useRef([]);
     const narrationRequestIdRef = useRef(0);
     const entryPointsRef = useRef([]);
 
     useEffect(() => {
-        nodesRef.current = nodes;
+        nodesRef.current = nodes.filter(isNavigableNode);
 
         // PERFORMANCE OPTIMIZATION (Bolt): Replaced O(N) .map() intermediate array allocation
         // and subsequent O(N) loop with a single O(N) pass to populate both the Map and entryPoints.
@@ -413,7 +414,7 @@ export function useGhostRunner(
         for (let i = 0; i < nodes.length; i++) {
             const n = nodes[i];
             nodesMap.set(n.id, n);
-            if (n.data?.entry_point) {
+            if (isNavigableNode(n) && n.data?.entry_point) {
                 entryPoints.push(n);
             }
         }
@@ -421,54 +422,28 @@ export function useGhostRunner(
         nodesMapRef.current = nodesMap;
         entryPointsRef.current = entryPoints;
     }, [nodes]);
-    useEffect(() => { edgesRef.current = edges; }, [edges]);
+    useEffect(() => {
+        edgesRef.current = edges.filter(e=>!e.data?.kind || e.data.kind==='calls');
+    }, [edges]);
     useEffect(() => { activeNodeIdRef.current = activeNodeId; }, [activeNodeId]);
 
     const degreeMapRef = useRef(currentDegreeMap || new Map());
     useEffect(() => { degreeMapRef.current = currentDegreeMap || new Map(); }, [currentDegreeMap]);
 
-    // PERFORMANCE OPTIMIZATION (Bolt): Calculate visitedCount in O(1) time instead of an O(N) loop
-    // over all nodes. Since only navigable nodes are added to visitedSetRef, we can simply
-    // use its size, eliminating CPU overhead on every simulation tick.
-    const visitedCount = useMemo(() => {
-        return visitedSetRef.current.size;
-    }, [stepCount]); // eslint-disable-line react-hooks/exhaustive-deps -- stepCount is an intentional reactive trigger to re-read visitedSetRef.current after each step advance
-
-    // PERFORMANCE OPTIMIZATION (Bolt): Replace expensive navigableNodesKey string-building
-    // and split/filter combo with a fast, zero-allocation loop over the nodes array.
-    const totalNodes = useMemo(() => {
+    const visitedCount = visitedIds.size;
+    const {totalNodes, graphFileCount, filesVisitedCount} = useMemo(() => {
+        const files = new Set();
+        const visitedFiles = new Set();
         let count = 0;
-        for (let i = 0; i < nodes.length; i++) {
-            if (isNavigableNode(nodes[i])) {
-                count++;
-            }
+        for (const node of nodes) {
+            if (!isNavigableNode(node)) continue;
+            count++;
+            if (!node.data?.file) continue;
+            files.add(node.data.file);
+            if (visitedIds.has(node.id)) visitedFiles.add(node.data.file);
         }
-        return count;
-    }, [nodes]);
-
-    const graphFileCount = useMemo(() => {
-        const files = new Set();
-        for (let i = 0; i < nodes.length; i++) {
-            const fp = nodes[i].data?.file;
-            if (fp) {
-                files.add(fp);
-            }
-        }
-        return files.size;
-    }, [nodes]);
-
-    const filesVisitedCount = useMemo(() => {
-        const visited = visitedSetRef.current;
-        const files = new Set();
-        for (let i = 0; i < nodes.length; i++) {
-            const n = nodes[i];
-            if (isNavigableNode(n) && visited.has(n.id) && n.data?.file) {
-                files.add(n.data.file);
-            }
-        }
-        return files.size;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- visitedSetRef + stepCount mirrors visited set changes
-    }, [nodes, stepCount]);
+        return {totalNodes: count, graphFileCount: files.size, filesVisitedCount: visitedFiles.size};
+    }, [nodes, visitedIds]);
 
     const tutorialSnapshot = useMemo(
         () => ({
@@ -503,6 +478,16 @@ export function useGhostRunner(
     }, [stepCount]);
 
     // ── Narration fetcher (non-blocking) ──
+    useEffect(() => {
+        if (aiReady) return;
+        narrationRequestIdRef.current += 1;
+    },[aiReady]);
+
+    const clearNarration = useCallback(() => {
+        narrationRequestIdRef.current += 1;
+        setNarration(null);
+    }, []);
+
     const fetchNarration = useCallback((nodeId, previousNodeId) => {
         if (!aiReady) return;
 
@@ -513,7 +498,7 @@ export function useGhostRunner(
 
         fetchWithTimeout('/api/ghost-narrate', {
             method: 'POST',
-            headers: buildAiHeaders(aiApiKey),
+            headers: buildAiHeaders(aiApiKey,{provider,language}),
             body: JSON.stringify({
                 node_id: nodeId,
                 ...nodeContext,
@@ -532,7 +517,7 @@ export function useGhostRunner(
                 }
             })
             .catch(() => { /* narration is optional, fail silently */ });
-    }, [aiApiKey, aiReady, selectedModel, strategy]);
+    }, [aiApiKey, aiReady, selectedModel, strategy, provider, language]);
 
     // ── Apply visual classes to nodes and edges ──
     const applyVisuals = useCallback((newTrail, previousId, nextId) => {
@@ -542,6 +527,7 @@ export function useGhostRunner(
             const trailIndex = newTrail.indexOf(node.id);
             let className = node.data?.isExternal ? 'external-ref' : '';
 
+            if (node.data?.isAnchor) className+=' anchor-node';
             if (trailIndex === 0) className += ' ghost-active';
             else if (trailIndex === 1) className += ' ghost-trail-1';
             else if (trailIndex === 2) className += ' ghost-trail-2';
@@ -619,6 +605,7 @@ export function useGhostRunner(
 
         trailRef.current = newTrail;
         visitedSetRef.current.add(nodeId);
+        setVisitedIds(new Set(visitedSetRef.current));
 
         setActiveNodeId(nodeId);
         setStepCount(prev => prev + 1);
@@ -640,6 +627,7 @@ export function useGhostRunner(
             nodesMap,
         });
         setAvailableNextNodes(nextTargets);
+        if (!nextTargets.length) setIsPlaying(false);
     }, [mode, setCodePanelNode, fetchNarration, applyVisuals]);
 
     // ── Main Game Loop ──
@@ -683,6 +671,7 @@ export function useGhostRunner(
                         nodesMap: currentNodesMap,
                     });
                     setAvailableNextNodes(targets);
+                    if (!targets.length) setIsPlaying(false);
                 }
                 return; // Don't auto-advance
             }
@@ -751,6 +740,7 @@ export function useGhostRunner(
             }
 
             visitedSetRef.current.add(nextNodeId);
+        setVisitedIds(new Set(visitedSetRef.current));
 
             setActiveNodeId(nextNodeId);
             setStepCount(prev => prev + 1);
@@ -785,8 +775,8 @@ export function useGhostRunner(
     useEffect(() => {
         if (!isPlaying) {
             setNodes(nds => nds.map(n => {
-                const className = n.data?.isExternal ? 'external-ref' :
-                    visitedSetRef.current.has(n.id) ? 'ghost-visited' : '';
+                const className = [n.data?.isAnchor && 'anchor-node', n.data?.isExternal && 'external-ref',
+                    visitedSetRef.current.has(n.id) && 'ghost-visited'].filter(Boolean).join(' ');
                 if (n.className === className) return n;
                 return { ...n, className };
             }));
@@ -794,22 +784,23 @@ export function useGhostRunner(
                 ...e,
                 ...getBaseEdgeVisuals(e),
             })));
-            setAvailableNextNodes([]);
         }
-    }, [isPlaying, setNodes, setEdges]);
+    }, [isPlaying, setNodes, setEdges, visitedIds]);
 
     const onResetSimulation = useCallback(() => {
         setIsPlaying(false);
+        activeNodeIdRef.current = null;
         setActiveNodeId(null);
         setStepCount(0);
         setCurrentLabel('');
         trailRef.current = [];
         visitedSetRef.current = new Set();
+        setVisitedIds(new Set());
         dfsStackRef.current = [];
         fileQueueRef.current = [];
         setAvailableNextNodes([]);
         setNarration(null);
-        narrationRequestIdRef.current = 0;
+        narrationRequestIdRef.current += 1;
         setStepSummaries([]);
     }, []);
 
@@ -817,7 +808,7 @@ export function useGhostRunner(
     const runSummary = useMemo(() => {
         if (isPlaying) return null;
 
-        const visited = visitedSetRef.current;
+        const visited = visitedIds;
         if (visited.size === 0) return null;
 
         // PERFORMANCE OPTIMIZATION (Bolt): Replaced multiple O(N) array filter/map iterations
@@ -864,8 +855,7 @@ export function useGhostRunner(
             guidedTourComplete: ghostTutorial.isComplete,
             recentSteps: stepSummaries,
         };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stepCount forces recalc when visitedSetRef changes
-    }, [nodes, currentDegreeMap, stepCount, isPlaying, ghostTutorial.isComplete, stepSummaries]);
+    }, [nodes, currentDegreeMap, visitedIds, isPlaying, ghostTutorial.isComplete, stepSummaries]);
 
     return {
         isPlaying,
@@ -887,9 +877,9 @@ export function useGhostRunner(
         setMode,
         visitedCount,
         totalNodes,
-        availableNextNodes,
+        availableNextNodes: isPlaying ? availableNextNodes : [],
         onUserChooseNext,
-        narration,
+        narration: aiReady ? narration : null, clearNarration,
         setNarration,
         runSummary,
         degreeMap: currentDegreeMap,

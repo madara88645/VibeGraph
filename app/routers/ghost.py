@@ -25,6 +25,7 @@ def ghost_narrate(request: Request, body: GhostNarrateRequest):
         language=body.language,
         start_line=body.start_line,
         end_line=body.end_line,
+        require_source=True,
     )
 
     # Build edge context from context_nodes trail

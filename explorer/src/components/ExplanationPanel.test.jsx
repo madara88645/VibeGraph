@@ -47,6 +47,17 @@ describe('ExplanationPanel', () => {
     vi.clearAllMocks();
   });
 
+  it('waits for an explicit action after provider or auth callbacks change', async () => {
+    const get = vi.fn();
+    const next = vi.fn();
+    const {rerender} = renderPanel({fetchExplanation:get});
+    expect(get).toHaveBeenCalledTimes(1);
+    rerender(<ExplanationPanel node={MOCK_NODE} fetchExplanation={next} explanation="Key rejected"/>);
+    expect(next).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('tab',{name:/Analogy/i}));
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
   it('closes on Escape key press', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

@@ -9,13 +9,12 @@ const mockOnResetSimulation = vi.fn();
 const mockSetIsPlaying = vi.fn();
 const mockSetActiveNodeId = vi.fn();
 const mockHandleUploadSuccess = vi.fn();
-let resizeObserverCallback = null;
-let headerBottom = 72;
 let mockAiContext = null;
 
 const graphDataState = {
   allNodes: [],
   allNodesMap: new Map(),
+    visible: {nodes:[], pages:1},
   allEdges: [],
   selectedFile: null,
   setSelectedFile: vi.fn(),
@@ -45,12 +44,6 @@ const nodeInteractionState = {
   onNodeClick: vi.fn(),
   resetInteractionState: vi.fn(),
 };
-
-vi.mock('reactflow', () => ({
-  ReactFlowProvider: ({ children }) => <>{children}</>,
-  useNodesState: () => [[], vi.fn(), vi.fn()],
-  useEdgesState: () => [[], vi.fn(), vi.fn()],
-}));
 
 vi.mock('./hooks/useTheme', () => ({
   useTheme: () => ({ theme: 'dark', toggleTheme: vi.fn() }),
@@ -97,21 +90,7 @@ vi.mock('./hooks/useGraphData', () => ({
   useGraphData: () => graphDataState,
 }));
 
-vi.mock('./components/GraphViewer', () => ({
-  default: ({ nodes = [], onLoadDemo }) =>
-    nodes.length === 0 ? (
-      <div>
-        <div>Visualize your codebase</div>
-        {onLoadDemo ? (
-          <button type="button" onClick={() => onLoadDemo()}>
-            load-demo
-          </button>
-        ) : null}
-      </div>
-    ) : (
-      <div>GraphViewer</div>
-    ),
-}));
+vi.mock('./components/GraphViewer', () => ({ default: () => <div>GraphViewer</div> }));
 
 vi.mock('./utils/loadDemoGraph', () => ({
   loadDemoGraph: vi.fn(),
@@ -182,8 +161,6 @@ vi.mock('./components/ProjectUpload', () => ({
 describe('App upload flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resizeObserverCallback = null;
-    headerBottom = 72;
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () =>
@@ -196,21 +173,6 @@ describe('App upload flow', () => {
           ],
           requiresUserKey: true,
         }),
-    });
-    globalThis.ResizeObserver = class {
-      constructor(callback) {
-        resizeObserverCallback = callback;
-      }
-
-      observe() {}
-      disconnect() {}
-    };
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mockRect() {
-      if (this.classList?.contains('vibe-header')) {
-        return { top: 16, bottom: headerBottom, left: 16, right: 600, width: 584, height: headerBottom - 16 };
-      }
-
-      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
     });
     sessionStorage.clear();
     localStorage.clear();
@@ -270,7 +232,7 @@ describe('App upload flow', () => {
     expect(screen.queryByText('CodePanel:closed')).not.toBeInTheDocument();
     expect(screen.queryByText('ChatDrawer:closed')).not.toBeInTheDocument();
     expect(screen.queryByText('LearningPath:closed')).not.toBeInTheDocument();
-    expect(screen.getByText('Visualize your codebase')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /follow a change/i })).toBeInTheDocument();
     expect(screen.queryByText('SearchBar')).not.toBeInTheDocument();
     expect(screen.queryByText('SimulationControls')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Learning Path' })).not.toBeInTheDocument();
@@ -286,7 +248,7 @@ describe('App upload flow', () => {
       expect(globalThis.fetch).toHaveBeenCalledWith('/api/ai-config');
     });
 
-    await user.click(screen.getByText('load-demo'));
+    await user.click(screen.getByRole('button', { name: /explore demo/i }));
 
     await waitFor(() => {
       expect(loadDemoGraph).toHaveBeenCalledTimes(1);
@@ -302,7 +264,7 @@ describe('App upload flow', () => {
     expect(await screen.findByText('Model: gemini-3.1-flash-lite')).toBeInTheDocument();
   });
 
-  it('renders Learning Path inside the graph shell and updates its top offset from header size', async () => {
+  it('docks Learning Path before the canvas without measuring the header', async () => {
     graphDataState.allNodes = [{ id: 'main', data: { label: 'main', file: 'repo/main.py' } }];
     graphDataState.allNodesMap = new Map([['main', graphDataState.allNodes[0]]]);
     nodeInteractionState.learningPathOpen = true;
@@ -314,21 +276,9 @@ describe('App upload flow', () => {
 
     expect(graphShell).not.toBeNull();
     expect(graphShell?.contains(learningPath)).toBe(true);
-    await waitFor(() => {
-      expect(learningPath).toHaveAttribute('data-top-offset', '84');
-    });
-    await waitFor(() => {
-      expect(typeof resizeObserverCallback).toBe('function');
-    });
-
-    headerBottom = 96;
-    act(() => {
-      resizeObserverCallback?.([]);
-    });
-
-    await waitFor(() => {
-      expect(learningPath).toHaveAttribute('data-top-offset', '108');
-    });
+    expect(learningPath).not.toHaveAttribute('style');
+    expect(graphShell.firstElementChild).toBe(learningPath);
+    expect(learningPath.nextElementSibling).toHaveClass('map-space');
   });
 
   it('hides the key warning on the landing page (no graph loaded)', async () => {
@@ -413,7 +363,7 @@ describe('App upload flow', () => {
 
     render(<App />);
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith('/api/ai-config'));
-    await user.click(screen.getByText('load-demo'));
+    await user.click(screen.getByRole('button', { name: /explore demo/i }));
 
     await waitFor(() => expect(loadDemoAiContent).toHaveBeenCalledTimes(1));
   });
@@ -431,7 +381,7 @@ describe('App upload flow', () => {
     // Before the demo loads, the key-required warning is shown.
     expect(await screen.findByText('Key Needed')).toBeInTheDocument();
 
-    await user.click(screen.getByText('load-demo'));
+    await user.click(screen.getByText('Modal Demo'));
 
     // The zero-key demo serves pre-baked AI content, so the "Key Needed"
     // warning must disappear to match the "No upload, no API key" promise.

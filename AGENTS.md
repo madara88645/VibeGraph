@@ -16,10 +16,10 @@ Two processes are needed:
 
 | Service | Command | Port | Working dir |
 |---------|---------|------|-------------|
-| Backend | `python3 serve.py` | 8000 | `/workspace` |
-| Frontend | `npm run dev` | 5173 | `/workspace/explorer` |
+| Backend | `python3 serve.py` | 8000 | repository root |
+| Frontend | `npm run dev` | 5173 | `explorer/` |
 
-Set `OPENROUTER_API_KEY` in `.env` (copy from `.env.example`). Without a real key the app boots but AI features return errors. For tests, use `GROQ_API_KEY=dummy-key-for-ci` (CI parity).
+The demo, CLI, review exports and graph features work without credentials. Configure live AI through **AI Settings**. Server-funded OpenRouter is opt-in. See [provider setup](docs/providers.md). CI uses `GROQ_API_KEY=dummy-key-for-ci` for legacy tests.
 
 ### Lint / Test / Build commands
 
@@ -29,22 +29,24 @@ See `README.md` and `.github/workflows/ci.yml` for canonical commands. Quick ref
 - Lint: `python3 -m ruff check . --select E,F --ignore E501,E402 --exclude tests/upload_cases`
 - Format check: `python3 -m ruff format --check . --exclude tests/upload_cases`
 - Type check: `python3 -m mypy . --ignore-missing-imports --python-version 3.12 --exclude tests --explicit-package-bases --disable-error-code=import-untyped`
-- Tests: `GROQ_API_KEY=dummy-key-for-ci python3 -m pytest tests/ -v`
-- Tests + coverage (CI parity): `GROQ_API_KEY=dummy-key-for-ci python3 -m pytest tests/ -v --cov=. --cov-report=xml`
+- Tests: `GROQ_API_KEY=dummy-key-for-ci python3 -m pytest tests/ app/demo_project -v`
+- Tests + coverage (CI parity): `GROQ_API_KEY=dummy-key-for-ci python3 -m pytest tests/ app/demo_project -v --cov=. --cov-report=xml`
 - Security check (CI): `bandit -r . -x tests/,explorer/,node_modules/ -ll -ii`
 
-**Frontend** (run from `explorer/`):
+**Frontend** (Node.js 24.15+ on the 24.x line, run from `explorer/`):
 - Install (CI parity): `npm ci`
 - Lint: `npm run lint`
 - Tests (CI parity): `npx vitest run`
-- Build: `npm run build`
+- Web and offline builds: `npm run build` and `npm run build:offline`
+- Browser checks from the repository root: [manual and automated checklist](tests/MANUAL_TEST_CHECKLIST.md)
 
 ### Non-obvious caveats
 
 - `ruff`, `mypy`, and `pytest` are installed via pip but may not be on `$PATH`. Use `python3 -m ruff`, `python3 -m mypy`, `python3 -m pytest` to be safe.
 - If `bandit` is not on `$PATH`, run it as `python3 -m bandit`.
 - The Vite dev server proxies `/api` requests to `localhost:8000` (configured in `explorer/vite.config.js`), so the backend must be running first.
-- No database or external services are needed beyond the OpenRouter API. All state is in-memory.
+- No database is required. Uploaded sources expire in temporary storage. A browser can retain a structural resume record and session-scoped AI credentials.
 - The frontend uses `npm` (lockfile: `explorer/package-lock.json`). Use `npm ci` for deterministic installs.
-- The backend reads `OPENROUTER_API_KEY` from the `.env` file at the repo root via `python-dotenv`. When restarting the backend with a new key, kill both the parent shell process and the child `python3 serve.py` process (uvicorn spawns a child).
-- `explorer/public/graph_data.json` is a sample/seed file used by the frontend when no upload has been done. It may get overwritten during app usage — restore it with `git checkout` if the diff is unintentional.
+- The optional server fallback needs both `OPENROUTER_API_KEY` and `ALLOW_SERVER_FALLBACK_KEY=true`. Restart the API after editing `.env`. Never log keys or commit `.env`.
+- `explorer/public/demo_graph_data.json`, `demo_baseline.vibegraph.json` and `demo_ai_content.json` are tracked fixtures. Run `python -m tools.build_demo` to regenerate them after editing the sample. Keep user graphs out of `public/`.
+- `python main.py start TARGET` serves the target map from the process. `report` creates an offline viewer. `review` and `context` use the same dependency-free graph modules as the UI.

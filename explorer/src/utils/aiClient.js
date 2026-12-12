@@ -1,5 +1,16 @@
 const API_KEY_STORAGE_KEY = 'vg_v1_openrouter_key';
 const MODEL_STORAGE_KEY = 'vg_v1_ai_model';
+const PROVIDER_STORAGE_KEY = 'vg_v1_ai_provider';
+const storageKey = (key, provider) => (provider === 'openrouter' ? key : key + '_' + provider);
+
+export function storedProvider(next) {
+  try {
+    if (next) sessionStorage.setItem(PROVIDER_STORAGE_KEY, next);
+    return sessionStorage.getItem(PROVIDER_STORAGE_KEY) || 'openrouter';
+  } catch {
+    return 'openrouter';
+  }
+}
 const DEFAULT_UPLOAD_LIMITS = {
   maxTotalBytes: 25 * 1024 * 1024,
   maxPerFileBytes: 1024 * 1024,
@@ -35,42 +46,42 @@ function normalizeUploadLimits(uploadLimits) {
   };
 }
 
-export function getStoredApiKey() {
+export function getStoredApiKey(provider = 'openrouter') {
   try {
-    return window.sessionStorage.getItem(API_KEY_STORAGE_KEY) || '';
+    return window.sessionStorage.getItem(storageKey(API_KEY_STORAGE_KEY, provider)) || '';
   } catch {
     return '';
   }
 }
 
-export function setStoredApiKey(value) {
+export function setStoredApiKey(value, provider = 'openrouter') {
   try {
     const nextValue = value.trim();
     if (nextValue) {
-      window.sessionStorage.setItem(API_KEY_STORAGE_KEY, nextValue);
+      window.sessionStorage.setItem(storageKey(API_KEY_STORAGE_KEY, provider), nextValue);
     } else {
-      window.sessionStorage.removeItem(API_KEY_STORAGE_KEY);
+      window.sessionStorage.removeItem(storageKey(API_KEY_STORAGE_KEY, provider));
     }
   } catch {
     // Ignore storage issues in private/incognito contexts.
   }
 }
 
-export function getStoredModel() {
+export function getStoredModel(provider = 'openrouter') {
   try {
-    return window.localStorage.getItem(MODEL_STORAGE_KEY) || '';
+    return window.localStorage.getItem(storageKey(MODEL_STORAGE_KEY, provider)) || '';
   } catch {
     return '';
   }
 }
 
-export function setStoredModel(value) {
+export function setStoredModel(value, provider = 'openrouter') {
   try {
     const nextValue = value.trim();
     if (nextValue) {
-      window.localStorage.setItem(MODEL_STORAGE_KEY, nextValue);
+      window.localStorage.setItem(storageKey(MODEL_STORAGE_KEY, provider), nextValue);
     } else {
-      window.localStorage.removeItem(MODEL_STORAGE_KEY);
+      window.localStorage.removeItem(storageKey(MODEL_STORAGE_KEY, provider));
     }
   } catch {
     // Ignore storage issues in private/incognito contexts.
@@ -84,28 +95,40 @@ export async function fetchAiConfig() {
   }
 
   const data = await response.json();
-  const allowedModels = Array.isArray(data.allowedModels) && data.allowedModels.length > 0
-    ? data.allowedModels
-    : DEFAULT_AI_CONFIG.allowedModels;
+  const allowedModels =
+    Array.isArray(data.allowedModels) && data.allowedModels.length > 0
+      ? data.allowedModels
+      : DEFAULT_AI_CONFIG.allowedModels;
 
   return {
     provider: data.provider || DEFAULT_AI_CONFIG.provider,
+    providers: Array.isArray(data.providers)
+      ? data.providers.filter(
+          (p) =>
+            typeof p?.id === 'string' &&
+            /^[a-z0-9]+$/.test(p.id) &&
+            typeof p.name === 'string' &&
+            Array.isArray(p.allowedModels) &&
+            p.allowedModels.length &&
+            p.allowedModels.includes(p.defaultModel),
+        )
+      : [],
     defaultModel: data.defaultModel || allowedModels[0] || DEFAULT_AI_CONFIG.defaultModel,
     allowedModels,
     uploadLimits: normalizeUploadLimits(data.uploadLimits),
     requiresUserKey:
-      typeof data.requiresUserKey === 'boolean'
-        ? data.requiresUserKey
-        : DEFAULT_AI_CONFIG.requiresUserKey,
+      typeof data.requiresUserKey === 'boolean' ? data.requiresUserKey : DEFAULT_AI_CONFIG.requiresUserKey,
   };
 }
 
-export function buildAiHeaders(apiKey, { includeContentType = true } = {}) {
+export function buildAiHeaders(apiKey, { includeContentType = true, provider, language } = {}) {
   const headers = {};
   if (includeContentType) {
     headers['Content-Type'] = 'application/json';
   }
-  if (apiKey?.trim()) {
+  if (provider && provider !== 'openrouter') headers['X-VibeGraph-Provider'] = provider;
+  if (language) headers['Accept-Language'] = language;
+  if (provider !== 'ollama' && apiKey?.trim()) {
     headers.Authorization = `Bearer ${apiKey.trim()}`;
   }
   return headers;
@@ -133,12 +156,19 @@ export async function fetchWithTimeout(path, options = {}, timeoutMs = 30000) {
   }
 }
 
-export async function fetchAiJson(path, { apiKey, method = 'POST', body, timeoutMs } = {}) {
-  const response = await fetchWithTimeout(path, {
-    method,
-    headers: buildAiHeaders(apiKey),
-    body: body ? JSON.stringify(body) : undefined,
-  }, timeoutMs);
+export async function fetchAiJson(
+  path,
+  { apiKey, provider, language, method = 'POST', body, timeoutMs } = {},
+) {
+  const response = await fetchWithTimeout(
+    path,
+    {
+      method,
+      headers: buildAiHeaders(apiKey, { provider, language }),
+      body: body ? JSON.stringify(body) : undefined,
+    },
+    timeoutMs,
+  );
 
   if (!response.ok) {
     let detail = `Request failed (${response.status})`;

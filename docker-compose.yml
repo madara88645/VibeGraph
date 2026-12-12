@@ -2,10 +2,9 @@ services:
   vibegraph:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${VIBEGRAPH_PORT:-8000}:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      - VIBEGRAPH_CORS_ORIGINS=http://localhost:8000
-    volumes:
-      - ./explorer/public:/app/explorer/public:ro
+      VIBEGRAPH_CORS_ORIGINS: "http://localhost:${VIBEGRAPH_PORT:-8000},http://127.0.0.1:${VIBEGRAPH_PORT:-8000}"

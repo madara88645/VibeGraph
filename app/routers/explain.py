@@ -49,7 +49,7 @@ def get_snippet(request: Request, snippet_request: SnippetRequest):
 def explain_node(request: Request, explain_request: ExplainRequest):
     """
     Finds the source code for *node_id* in the given file and asks the
-    OpenRouter teacher to explain it at the requested difficulty level.
+    selected provider to explain it at the requested difficulty level.
     """
     snippet, _, _, _ = extract_snippet(
         explain_request.file_path,
@@ -57,6 +57,7 @@ def explain_node(request: Request, explain_request: ExplainRequest):
         language=explain_request.language,
         start_line=explain_request.start_line,
         end_line=explain_request.end_line,
+        require_source=True,
     )
 
     teacher = deps.get_teacher_for_request(request, explain_request.model)

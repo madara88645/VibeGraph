@@ -1,11 +1,26 @@
+import {offline, bundled} from '../workspace/offline';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useReactFlow } from 'reactflow';
+import { GraduationCap,ChevronLeft,ChevronRight,X } from 'lucide-react';
+import { useLocale } from '../i18n/locale';
 
 import {
   fetchAiJsonWithRetry,
   getFriendlyAiErrorMessage,
 } from '../utils/aiClient';
+import { pathOf } from '../workspace/graph';
 import { getShortName } from '../utils/stringUtils';
+
+function reasonInTurkish(step) {
+  const signals = step.signals;
+  if (!signals) return step.reason;
+  const text = [];
+  if (signals.entry_point) text.push('Olası bir başlangıç noktası.');
+  if (signals.api_boundary) text.push('Dışarıdan gelen istekleri karşılar.');
+  else if (signals.public_api) text.push('Bu bileşenin dışarıya sunduğu arayüzün parçası.');
+  if (signals.hub_score >= 15) text.push('Çok sayıda çağrıyı birbirine bağlıyor.');
+  if (signals.side_effect_boundary) text.push('Dosya, ağ veya veritabanı işlemleri içerebilir.');
+  return text.join(' ') || 'Genel akışı anladıktan sonra bu yardımcı işlevi incele.';
+}
 
 const LearningPath = ({
   selectedFile,
@@ -17,29 +32,17 @@ const LearningPath = ({
   isOpen,
   onToggle,
   apiKey,
+  aiReady = false,
+  provider,
   selectedModel,
-  topOffset = 84,
+  topOffset,
 }) => {
+  const { t, language } = useLocale();
+  const [refined, setRefined] = useState(false);
   const [steps, setSteps] = useState([]);
   const [currentStep, setCurrentStep] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(isOpen && allNodes.length > 0);
   const [error, setError] = useState(null);
-  const { fitView } = useReactFlow();
-
-  const [isRendered, setIsRendered] = useState(isOpen);
-  const [isDismissed, setIsDismissed] = useState(!isOpen);
-
-  useEffect(() => {
-    if (isOpen) {
-      setIsRendered(true);
-      const timer = setTimeout(() => setIsDismissed(false), 20);
-      return () => clearTimeout(timer);
-    } else {
-      setIsDismissed(true);
-      const timer = setTimeout(() => setIsRendered(false), 300); // match transition
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -47,7 +50,7 @@ const LearningPath = ({
     }
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
         onToggle();
       }
@@ -65,12 +68,14 @@ const LearningPath = ({
   // The path is repo-wide and the API only echoes selected_file back, so read it
   // from a ref: goToStep() changes the selected file, and rebuilding the path on
   // that change would reset the step index right after the user moved.
+  const firstStep = useRef(onSelectNode);
+  useEffect(()=>{firstStep.current=onSelectNode;},[onSelectNode]);
   const selectedFileRef = useRef(selectedFile);
   useEffect(() => {
     selectedFileRef.current = selectedFile;
   }, [selectedFile]);
 
-  const runFetch = useCallback(async () => {
+  const runFetch = useCallback(async (refine = false) => {
     const requestId = (requestIdRef.current += 1);
     setLoading(true);
     setError(null);
@@ -80,13 +85,14 @@ const LearningPath = ({
     try {
       // fetchAiJsonWithRetry silently retries transient gateway errors (e.g. a
       // Fly.io cold-start 503) before surfacing failure to the user.
-      const data = await fetchAiJsonWithRetry('/api/learning-path', {
-        apiKey,
+      const data = offline ? {steps:bundled().steps} : await fetchAiJsonWithRetry('/api/learning-path', {
+        apiKey: refine ? apiKey : undefined, provider: refine ? provider : undefined, language,
         body: {
+          refine,
           nodes: allNodes,
           edges: allEdges || [],
           selected_file: selectedFileRef.current,
-          model: selectedModel || null,
+          model: refine ? selectedModel || null : null,
         },
       });
 
@@ -95,6 +101,9 @@ const LearningPath = ({
       }
       if (data.steps && data.steps.length > 0) {
         setSteps(data.steps);
+        setRefined(refine);
+        const first=allNodes.find(n=>n.id===data.steps[0].node_id);
+        if(first) firstStep.current?.(first);
       }
     } catch (requestError) {
       if (requestIdRef.current !== requestId) {
@@ -106,16 +115,19 @@ const LearningPath = ({
         setLoading(false);
       }
     }
-  }, [allEdges, allNodes, apiKey, selectedModel]);
+  }, [allEdges, allNodes, apiKey, selectedModel, provider, language]);
 
   useEffect(() => {
     if (!isOpen || allNodes.length === 0) {
       return undefined;
     }
 
-    runFetch();
+    // The first Strict Mode mount is cleaned up before this microtask.
+    let active = true;
+    queueMicrotask(() => { if (active) runFetch(); });
 
     return () => {
+      active = false;
       // Invalidate any in-flight request when inputs change or the panel closes.
       requestIdRef.current += 1;
     };
@@ -140,23 +152,16 @@ const LearningPath = ({
       if (node) {
         const nextFile = step.file_path || node.data?.file;
         if (nextFile) {
-          onSelectFile(nextFile);
+          onSelectFile?.(nextFile);
         }
         onSelectNode(node);
 
-        setTimeout(() => {
-          fitView({
-            nodes: [node],
-            duration: 800,
-            padding: 2.0,
-          });
-        }, 50);
       }
     },
-    [allNodes, allNodesMap, fitView, onSelectFile, onSelectNode, steps]
+    [allNodes, allNodesMap, onSelectFile, onSelectNode, steps]
   );
 
-  if (!isRendered) {
+  if (!isOpen) {
     return null;
   }
 
@@ -165,36 +170,43 @@ const LearningPath = ({
   const activeFile = activeStep?.file_path || '';
   const fileName = getShortName(activeFile);
   const activeNodeName = activeStep?.node_name || activeStep?.node_id || '';
+  const reason = activeStep && !refined && language === 'tr' ? reasonInTurkish(activeStep) : activeStep?.reason;
   const hasStepContent = !loading && !error && steps.length > 0 && activeStep;
 
   return (
     <div
       id="learning-path-panel"
-      className={`lp-bar ${isDismissed ? 'dismissed' : ''}`}
-      style={{ top: `${topOffset}px` }}
+      className="lp-bar"
+      style={topOffset ? { top: `${topOffset}px` } : undefined}
     >
       <div className="lp-bar-row lp-bar-row-top">
         <div className="lp-bar-heading">
-          <span className="lp-bar-icon">Target</span>
-          <span className="lp-bar-title">Learning Path</span>
+          <GraduationCap size={17} aria-hidden="true"/>
+          <span className="lp-bar-title">{t('Learning Path', 'Öğrenme yolu')}</span>
+          {aiReady && !loading && steps.length > 0 && (
+            <button type="button" className="lp-bar-retry" onClick={() => runFetch(!refined)}
+              title={t('Ask your model to review up to eight steps. This may use API credits.', 'Modelin ilk sekiz adımı incelemesini iste. API kredisi harcayabilir.')}>
+              {refined ? t('Use static order', 'Sabit sıraya dön') : t('Review with AI', 'Yapay zekâ ile incele')}
+            </button>
+          )}
         </div>
 
         <div className="lp-bar-controls" data-testid="learning-path-controls">
           <span className="lp-bar-step">
             {steps.length > 0 && !loading && !error
-              ? `Step ${currentStep + 1} of ${steps.length}`
-              : 'Path status'}
+              ? t(`Step ${currentStep + 1} of ${steps.length}`,`Adım ${currentStep + 1} / ${steps.length}`)
+              : t('Path status', 'Yol durumu')}
           </span>
 
           <span
             style={{ display: 'inline-flex' }}
-            title={loading ? 'Building learning path...' : currentStep === 0 ? 'Already at first step' : 'Previous step'}
+            title={loading ? t('Building learning path...', 'Öğrenme yolu hazırlanıyor...') : currentStep === 0 ? t('Already at first step', 'İlk adımdasın') : t('Previous step', 'Önceki adım')}
           >
             <button
               className="lp-bar-nav"
               onClick={() => goToStep(currentStep - 1)}
               disabled={currentStep === 0 || loading}
-              aria-label="Previous step"
+              aria-label={t('Previous step', 'Önceki adım')}
             >
               {loading ? (
                 <span
@@ -203,7 +215,7 @@ const LearningPath = ({
                   aria-hidden="true"
                 />
               ) : (
-                <span aria-hidden="true">{'<'}</span>
+                <ChevronLeft size={17} aria-hidden="true"/>
               )}
             </button>
           </span>
@@ -212,17 +224,17 @@ const LearningPath = ({
             style={{ display: 'inline-flex' }}
             title={
               loading
-                ? 'Building learning path...'
+                ? t('Building learning path...', 'Öğrenme yolu hazırlanıyor...')
                 : currentStep === steps.length - 1
-                  ? 'Already at last step'
-                  : 'Next step'
+                  ? t('Already at last step', 'Son adımdasın')
+                  : t('Next step', 'Sonraki adım')
             }
           >
             <button
               className="lp-bar-nav"
               onClick={() => goToStep(currentStep + 1)}
               disabled={currentStep === steps.length - 1 || loading || steps.length === 0}
-              aria-label="Next step"
+              aria-label={t('Next step', 'Sonraki adım')}
             >
               {loading ? (
                 <span
@@ -231,7 +243,7 @@ const LearningPath = ({
                   aria-hidden="true"
                 />
               ) : (
-                <span aria-hidden="true">{'>'}</span>
+                <ChevronRight size={17} aria-hidden="true"/>
               )}
             </button>
           </span>
@@ -239,17 +251,17 @@ const LearningPath = ({
           <button
             className="lp-bar-close"
             onClick={onToggle}
-            title="Close Learning Path (Press Esc)"
-            aria-label="Close Learning Path (Press Esc)"
+            title={t('Close Learning Path (Press Esc)', 'Öğrenme yolunu kapat (Esc)')}
+            aria-label={t('Close Learning Path (Press Esc)', 'Öğrenme yolunu kapat (Esc)')}
           >
-            <span aria-hidden="true">x</span>
+            <X size={16} aria-hidden="true"/>
           </button>
         </div>
       </div>
 
       {loading ? (
         <div className="lp-bar-status">
-          <span className="lp-bar-loading">Building learning path...</span>
+          <span className="lp-bar-loading">{t('Building learning path...', 'Öğrenme yolu hazırlanıyor...')}</span>
         </div>
       ) : error ? (
         <div className="lp-bar-status">
@@ -257,26 +269,26 @@ const LearningPath = ({
           <button
             type="button"
             className="lp-bar-retry"
-            onClick={runFetch}
-            aria-label="Retry building learning path"
+            onClick={() => runFetch()}
+            aria-label={t('Retry building learning path', 'Öğrenme yolunu tekrar oluştur')}
           >
-            Retry
+            {t('Retry', 'Tekrar dene')}
           </button>
         </div>
       ) : hasStepContent ? (
         <>
           <div className="lp-bar-row lp-bar-row-meta" data-testid="learning-path-metadata">
             <div className="lp-bar-meta-block">
-              <span className="lp-bar-meta-label">Node</span>
-              <span className="lp-bar-node" title={activeNodeName}>
+              <span className="lp-bar-meta-label">{t('Node', 'Düğüm')}</span>
+              <button type="button" className="lp-bar-node" onClick={() => goToStep(currentStep)} title={activeNodeName}>
                 {activeNodeName}
-              </span>
+              </button>
             </div>
 
             {fileName ? (
               <div className="lp-bar-meta-block">
-                <span className="lp-bar-meta-label">File</span>
-                <span className="lp-bar-file" title={activeFile || fileName}>
+                <span className="lp-bar-meta-label">{t('File', 'Dosya')}</span>
+                <span className="lp-bar-file" title={pathOf({data:{file:activeFile}}) || fileName}>
                   {fileName}
                 </span>
               </div>
@@ -286,19 +298,19 @@ const LearningPath = ({
           <div
             className="lp-bar-row lp-bar-row-description"
             data-testid="learning-path-description"
-            title={activeStep.reason || ''}
+            title={reason || ''}
           >
-            {activeStep.reason ? (
-              <span className="lp-bar-reason">{activeStep.reason}</span>
+            {reason ? (
+              <span className="lp-bar-reason">{reason}</span>
             ) : (
-              <span className="lp-bar-empty">No explanation available for this step yet.</span>
+              <span className="lp-bar-empty">{t('No explanation available for this step yet.', 'Bu adım için henüz açıklama yok.')}</span>
             )}
           </div>
         </>
       ) : (
         <div className="lp-bar-status">
           <span className="lp-bar-empty">
-            {allNodes.length === 0 ? 'Upload a project to build a learning path' : 'No path generated.'}
+            {allNodes.length === 0 ? t('Upload a project to build a learning path', 'Öğrenme yolu için proje yükle') : t('No path generated.', 'Yol oluşturulamadı.')}
           </span>
         </div>
       )}
@@ -310,7 +322,7 @@ const LearningPath = ({
           aria-valuenow={progress}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Learning path progress"
+          aria-label={t('Learning path progress', 'Öğrenme yolundaki ilerleme')}
         >
           <div className="lp-bar-progress-fill" style={{ width: `${progress}%` }} />
         </div>

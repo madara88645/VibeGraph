@@ -4,12 +4,9 @@ import userEvent from '@testing-library/user-event';
 
 import GraphViewer from './GraphViewer';
 
-vi.mock('reactflow', () => ({
-  default: vi.fn(({ children, onNodeClick, nodes }) => (
-    <div
-      data-testid="react-flow"
-      onClick={() => nodes?.[0] && onNodeClick?.({}, nodes[0])}
-    >
+vi.mock('@xyflow/react', () => ({
+  ReactFlow: vi.fn(({ children, onNodeClick, nodes }) => (
+    <div data-testid="react-flow" onClick={() => nodes?.[0] && onNodeClick?.({}, nodes[0])}>
       {children}
     </div>
   )),
@@ -18,7 +15,7 @@ vi.mock('reactflow', () => ({
   Background: () => <div data-testid="background" />,
 }));
 
-vi.mock('reactflow/dist/style.css', () => ({}));
+vi.mock('@xyflow/react/dist/style.css', () => ({}));
 
 const mockExportAsPng = vi.fn().mockResolvedValue(undefined);
 const mockExportAsSvg = vi.fn().mockResolvedValue(undefined);
@@ -40,8 +37,8 @@ function renderViewer(props = {}) {
   const defaults = {
     nodes: [],
     edges: [],
-    onNodesChange: vi.fn(),
-    onEdgesChange: vi.fn(),
+    setNodes: vi.fn(),
+    setEdges: vi.fn(),
     onNodeClick: vi.fn(),
   };
   return render(<GraphViewer {...defaults} {...props} />);
@@ -55,52 +52,8 @@ describe('GraphViewer', () => {
   });
 
   it('renders the ReactFlow canvas', () => {
-    renderViewer();
+    renderViewer({ nodes: [graphNode] });
     expect(screen.getByTestId('react-flow')).toBeInTheDocument();
-  });
-
-  it('shows an outcome-led empty state when no graph has been loaded yet', () => {
-    const onRequestUpload = vi.fn();
-    renderViewer({ onRequestUpload });
-
-    expect(screen.getByText('Understand any codebase in minutes')).toBeInTheDocument();
-    expect(screen.getByText('Upload your project')).toBeInTheDocument();
-    // Feature cards
-    expect(screen.getByText('AI Explanations')).toBeInTheDocument();
-    expect(screen.getByText('Ghost Runner')).toBeInTheDocument();
-    expect(screen.getByText('Code Chat')).toBeInTheDocument();
-  });
-
-  it('calls onRequestUpload when the empty state CTA is clicked', async () => {
-    const user = userEvent.setup();
-    const onRequestUpload = vi.fn();
-    renderViewer({ onRequestUpload });
-
-    await user.click(screen.getByText('Upload your project'));
-    expect(onRequestUpload).toHaveBeenCalledTimes(1);
-  });
-
-  it('offers a zero-setup live demo CTA in the empty state', () => {
-    renderViewer({ onLoadDemo: vi.fn() });
-
-    expect(screen.getByRole('button', { name: /see a live demo/i })).toBeInTheDocument();
-  });
-
-  it('calls onLoadDemo when the live demo CTA is clicked', async () => {
-    const user = userEvent.setup();
-    const onLoadDemo = vi.fn();
-    renderViewer({ onLoadDemo });
-
-    await user.click(screen.getByRole('button', { name: /see a live demo/i }));
-    expect(onLoadDemo).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not render export controls before a graph is loaded', () => {
-    renderViewer();
-
-    expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Export as PNG' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Export as SVG' })).not.toBeInTheDocument();
   });
 
   it('renders a single export trigger once a graph exists', () => {
@@ -235,7 +188,7 @@ describe('GraphViewer', () => {
     });
 
     expect(
-      screen.getByText('Showing 1500 of 2143 nodes. This is a summary view for a very large graph.')
+      screen.getByText('Showing 1500 of 2143 nodes. This is a summary view for a very large graph.'),
     ).toBeInTheDocument();
   });
 });

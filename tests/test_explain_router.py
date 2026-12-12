@@ -119,6 +119,7 @@ class TestExplainEndpoint:
             language="javascript",
             start_line=2,
             end_line=4,
+            require_source=True,
         )
 
     @patch("app.routers.explain.deps.get_teacher_for_request")

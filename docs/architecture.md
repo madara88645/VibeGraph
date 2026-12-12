@@ -1,172 +1,76 @@
-# VibeGraph Architecture
+# VibeGraph architecture
 
-VibeGraph turns Python, JavaScript, and TypeScript codebases into interactive call graphs and layers AI-powered explanations, chat, and learning paths on top.
+[Quick start](../README.md) · [Agent exports](agents.md) · [AI configuration](providers.md) · [Test guide](../tests/MANUAL_TEST_CHECKLIST.md)
 
----
+## Three ways to explore code
 
-## System Overview
+| Entry | Work performed | Data available to the viewer |
+| --- | --- | --- |
+| Local CLI | Python parses a local file, directory or Git tree. `start` serves a snapshot. `report` packages it with the offline viewer. | Project-relative metadata, call sites, fingerprints and an optional baseline. No target source access from the browser. |
+| Web upload | FastAPI accepts a folder selection or ZIP, stages it temporarily, analyzes it and returns a bounded graph. | Structure and temporary references for snippet access. Live AI features are opt-in. |
+| Daily Planner | A small sample, its earlier state and prepared answers ship with the app. | A fixed example with example source and test cases. No paid generation is needed. |
 
-```mermaid
-graph TB
-    subgraph Browser["Browser (React + ReactFlow)"]
-        UI[App.jsx]
-        Sidebar[FileSidebar]
-        Graph[GraphViewer]
-        Chat[ChatDrawer]
-        Code[CodePanel]
-        Learn[LearningPath]
-        Upload[ProjectUpload]
-        Search[SearchBar]
-    end
+`serve.py` starts the API and serves `explorer/dist` when present. `python main.py start TARGET` creates a dedicated process with a private map route at `/api/local-graph`. The ordinary server has no such route. The CLI opens `/?project=local` only after startup unless `--no-browser` is passed. It never copies user code to `explorer/public`.
 
-    subgraph Backend["Backend (FastAPI)"]
-        Serve[serve.py]
-        subgraph Routers
-            R_Upload[/api/upload-project]
-            R_Explain[/api/explain]
-            R_Chat[/api/chat]
-            R_Stream[/api/chat/stream]
-            R_Snippet[/api/snippet]
-            R_Learning[/api/learning-path]
-            R_Health[/api/health]
-        end
-        subgraph Services
-            Analyzer[analyst/analyzer.py]
-            Exporter[analyst/exporter.py]
-            Teacher[teacher/openrouter_teacher.py]
-            Snippet[app/utils/snippet.py]
-        end
-    end
+## From source to graph
 
-    subgraph External
-        OpenRouter[OpenRouter API\ndeepseek-v4-flash]
-        FS[File System\ntemp uploads]
-    end
+1. [CodeAnalyzer](../analyst/analyzer.py) walks supported source files in a stable order. It skips common build and dependency directories, directory symlinks and files above 1 MiB. Syntax failures are recorded so the remaining files can still be inspected. The CLI also scopes a local Git working tree to tracked and nonignored new files. An explicit single-file target is read directly.
+2. The [registry](../analyst/languages/__init__.py) selects a language plug-in. Python uses the standard AST. JavaScript, JSX, TypeScript and TSX use tree-sitter. Each plug-in produces a [FileAnalysis](../analyst/languages/base.py) with definitions, imports, unresolved calls and, where applicable, export bindings and JSX references.
+3. [ProjectLinker](../analyst/linker.py) indexes files and definitions before resolving cross-file references. It uses available lexical bindings, relative imports, aliases, module paths and export information. A shared spelling alone is insufficient evidence to link two functions. Test callbacks can appear as named graph entries such as `test #1` without embedding the test's free-text title in shares.
+4. A directed NetworkX graph represents each node and link. A caller points to its callee. `contains` and `imports` describe modules. `renders` marks JSX component use. The same pair can carry call and render site information. Cycle detection and metadata are added during [export](../analyst/exporter.py).
+5. The API and portable export apply separate node limits. When reducing a graph, the exporter keeps high-degree nodes with a stable ID tie-break, retains the relevant edges and reports total and kept counts. Missing nodes in a partial graph are unknown.
 
-    UI --> Sidebar & Graph & Chat & Code & Learn & Upload & Search
-    Upload -->|POST /api/upload-project| R_Upload
-    Graph -->|click node| R_Explain
-    Chat -->|POST /api/chat/stream| R_Stream
-    Code -->|POST /api/snippet| R_Snippet
-    Learn -->|POST /api/learning-path| R_Learning
+### Boundaries and limits
 
-    R_Upload --> Analyzer --> Exporter
-    R_Explain --> Snippet --> Teacher
-    R_Chat & R_Stream --> Snippet --> Teacher
-    R_Snippet --> Snippet
-    R_Learning --> Analyzer --> Teacher
+| Surface | Default limit |
+| --- | --- |
+| Browser upload | 25 MiB compressed or submitted, 10,000 files, 1 MiB per source |
+| ZIP processing | 100 MiB decompressed, 10,000 files, 100,000 entries |
+| Server graph | 1,500 nodes, configurable through `VIBEGRAPH_GRAPH_NODE_BUDGET` |
+| Portable snapshot | 10,000 nodes and 50,000 edges per revision, 15 MiB for the whole JSON |
+| Historical Git tree | 10,000 selected source files and 64 MiB combined |
 
-    Teacher -->|HTTPS| OpenRouter
-    R_Upload --> FS
-    Snippet --> FS
-```
+[Git comparison](../analyst/revision.py) resolves an explicit local revision to a commit. It reads the selected tree and blobs using Git, parses source copies in a temporary directory and discards them. It performs no checkout, install or build in the target. Large comparisons should use a narrower directory. The baseline represents that same subtree. With `--before DIR`, the CLI analyzes an older directory using the same rules as the current one, including its own local Git exclusions where applicable. The portable map stores at most one baseline.
 
----
+## Explorer
 
-## Data Flow: Upload → Visualize → Learn
+[App.jsx](../explorer/src/App.jsx) coordinates navigation. [useGraphData](../explorer/src/hooks/useGraphData.js) owns graph loading, selection, layout and browser persistence. [graph.js](../explorer/src/workspace/graph.js) indexes incoming and outgoing calls, modules and JSX usage and supplies breadth-first traversal and view selection.
 
-```mermaid
-sequenceDiagram
-    actor User
-    participant UI as React App
-    participant API as FastAPI
-    participant AST as CodeAnalyzer (AST)
-    participant OR as OpenRouter API
+- **Call map** limits the visible graph to a file and neighbors or a page of project symbols. **References** includes external and non-definition nodes. The file sidebar exposes imports separately.
+- **Impact** follows incoming links up to the selected depth. **Trace** follows a shortest directed path. Neither view evaluates source code. JSX use sites are optional and distinguishable.
+- **Compare** runs [reviewChanges](../explorer/src/workspace/snapshot.js). It matches definitions by relative path, type and local identity, checks definition fingerprints and compares outgoing targets. A breadth-first pass over each revision finds callers, including former callers of removed code. The graph shows current symbols. Deleted symbols appear in the inspector. Unmatched paths and missing fingerprints are reported.
+- Test candidates come from file conventions and graph links. A candidate can also count as a caller. The analysis cannot establish executed coverage.
+- Large views open as a sortable table. The canvas is loaded on demand. Layout and rendering operate on pages, with up to 48 nodes on desktop and eight in compact mode. The table pages 60 rows at a time. Search and graph analysis use the full loaded index.
+- [camera.js](../explorer/src/workspace/camera.js) waits for measured nodes before fitting, respects reduced motion and stops pending work on navigation. [GraphViewer](../explorer/src/components/GraphViewer.jsx) owns the React Flow instance. Node interaction and Ghost Runner use the same controlled state.
+- [LocaleProvider](../explorer/src/i18n/LocaleProvider.jsx) accepts `?lang=en` or `?lang=tr`. English is the fallback. Language and theme settings survive a reload when browser storage is available.
 
-    User->>UI: Drop ZIP / .py files
-    UI->>API: POST /api/upload-project (multipart)
-    API->>AST: analyze_file(path)
-    AST-->>API: NetworkX graph (nodes + edges)
-    API-->>UI: {nodes[], edges[], file_dependencies}
-    UI->>UI: Render ReactFlow graph
+## Data contracts
 
-    User->>UI: Click a node
-    UI->>API: POST /api/explain {node_id, file_path, level}
-    API->>AST: extract_snippet(file, node_id)
-    AST-->>API: code snippet
-    API->>OR: explain_code(snippet, level)
-    OR-->>API: {analogy, technical, key_takeaway}
-    API-->>UI: ExplainResponse
-    UI->>UI: Show ExplanationPanel
+| Artifact | Producer and use |
+| --- | --- |
+| `vibegraph/1` | Portable map with optional one-level `baseline` and warnings. Imports validate IDs, allowed types, relative paths, edge endpoints and lengths. It is a display artifact and cannot request source from the API. |
+| `vibegraph-review/1` | Machine-readable comparison with locations, links, revision labels, warnings and candidate tests. See the [field guide](agents.md#what-the-json-means). |
+| Markdown | [brief.js](../explorer/src/workspace/brief.js) creates review checklists and bounded task briefs. [tools/agent.mjs](../tools/agent.mjs) uses those same functions with a validated snapshot from Python. |
+| HTML | [tools/offline.py](../tools/offline.py) embeds a single JS bundle, styles, fonts, demo assets and a safely escaped JSON map. This viewer operates independently of the API. |
 
-    User->>UI: Ask a question in ChatDrawer
-    UI->>API: POST /api/chat/stream (SSE)
-    API->>OR: stream_chat(snippet, question, history)
-    OR-->>API: token stream
-    API-->>UI: SSE data: token…\ndata: [DONE]
-    UI->>UI: Stream tokens into chat bubble
-```
+Snapshots retain metadata that may be confidential. The browser's resume record for an upload is separate. It retains the temporary source handle but excludes docstrings and source content. Clearing the project removes the local record. It does not force server cleanup.
 
----
+## API lifecycle
 
-## Component Map
+[create_app](../app/__init__.py) assembles routes, rate limits, CORS, response headers and startup cleanup. [Upload handling](../app/routers/upload.py) limits reads, checks names and ZIP entries, and schedules expiry. Default retention is 3,600 seconds with a 300-second periodic sweep. A deployment with multiple hosts must keep subsequent source requests on a host where the temporary upload exists.
 
-### Backend (`app/`)
+| Route under `/api` | Purpose |
+| --- | --- |
+| `GET /health`, `GET /languages` | Service readiness and supported extensions |
+| `POST /upload-project`, `POST /snippet` | Build a map and inspect a permitted snippet |
+| `GET /ai-config`, `POST /ai-check` | Discover approved models and check catalog access |
+| `POST /explain`, `POST /chat`, `POST /chat/stream` | Focused explanations and chat, with server-sent events for streaming |
+| `POST /learning-path`, `POST /ghost-narrate` | Reading order, optional refinement and step narration |
 
-| Module | Role |
-|--------|------|
-| `app/__init__.py` | FastAPI factory — CORS, security headers, request-ID middleware |
-| `app/routers/chat.py` | `/api/chat` and `/api/chat/stream` — multi-turn Q&A |
-| `app/routers/explain.py` | `/api/explain` (AI) and `/api/snippet` (raw code) |
-| `app/routers/learning.py` | `/api/learning-path` — AI study order suggestion |
-| `app/services/learning_path_quality.py` | Call-order quality checks and repair for learning paths ([rubric](learning_path_quality.md)) |
-| `app/routers/upload.py` | `/api/upload-project` — ZIP/file ingest, graph build |
-| `app/models.py` | Pydantic request + response models; OpenAPI schema |
-| `app/utils/snippet.py` | AST-based code extraction with `lru_cache` |
-| `app/utils/security.py` | `is_safe_path()` — path traversal prevention |
-| `app/dependencies.py` | Singleton `teacher` (OpenRouterTeacher) dependency |
+The [provider catalog](../app/ai_models.py) and [request dependencies](../app/dependencies.py) constrain destinations and model choices. [Transport](../teacher/transport.py) adapts protocol options and normalizes errors. The graph stays useful if the provider is absent or unavailable. See [learning path quality](learning_path_quality.md) and [AI data handling](providers.md).
 
-### Analysis (`analyst/`)
+## Development and release
 
-| Module | Role |
-|--------|------|
-| `analyst/analyzer.py` | Walks Python AST; builds NetworkX call graph |
-| `analyst/exporter.py` | Converts graph → JSON (nodes/edges/file_dependencies); detects cycles |
-
-### AI Layer (`teacher/`)
-
-| Module | Role |
-|--------|------|
-| `teacher/openrouter_teacher.py` | OpenRouterTeacher — `explain_code`, `chat`, `stream_chat`, `narrate_step`, `suggest_learning_path`; LRU explain cache; tenacity retries |
-| `teacher/groq_agent.py` | Back-compat shim — re-exports `GroqTeacher = OpenRouterTeacher` for the old import path |
-
-### Frontend (`explorer/src/`)
-
-| Component / Hook | Role |
-|-----------------|------|
-| `App.jsx` | Root — composes all panels; manages global state via custom hooks |
-| `GraphViewer.jsx` | ReactFlow canvas; PNG/SVG export buttons |
-| `FileSidebar.jsx` | File list + dependency tab; "All Files" view; mobile drawer |
-| `ExplanationPanel.jsx` | Floating card with AI explanation (analogy / technical / takeaway) |
-| `ChatDrawer.jsx` | SSE streaming chat; fallback to non-streaming; project context injection |
-| `CodePanel.jsx` | Full-file viewer with line highlighting; copy-to-clipboard; fullscreen mode |
-| `SearchBar.jsx` | Fuzzy node search with keyboard navigation (Ctrl+K / /) |
-| `LearningPath.jsx` | Ordered study guide from `/api/learning-path` |
-| `ProjectUpload.jsx` | Drag-and-drop + click file uploader |
-| `SimulationControls.jsx` | Ghost Runner play/pause/speed + guide popover |
-| `hooks/useGraphData.js` | Fetch + cache graph data; cycle-edge styling |
-| `hooks/useNodeInteraction.js` | Node click → explanation fetch; explanation cache |
-| `hooks/useGhostRunner.js` | Animated walk through the call graph |
-
----
-
-## Security Layers
-
-1. **Path traversal** — `is_safe_path()` restricts file access to CWD and `vibegraph_upload_*` temp dirs
-2. **Security headers** — `SecurityHeadersMiddleware` sets X-Frame-Options, X-Content-Type-Options, etc.
-3. **CORS** — configurable via `VIBEGRAPH_CORS_ORIGINS` env var
-4. **Request tracing** — `RequestIDMiddleware` adds `X-Request-ID` to every response
-5. **Structured logging** — JSON log format with request IDs for prod observability
-
----
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `OPENROUTER_API_KEY` | — | Required: OpenRouter API key for all AI features |
-| `OPENROUTER_DEFAULT_MODEL` | `deepseek/deepseek-v4-flash` | LLM model name |
-| `OPENROUTER_TIMEOUT_SECONDS` | `30` | Request timeout for OpenRouter calls |
-| `OPENROUTER_ALLOWED_MODELS` | — | Optional comma-separated allow-list of selectable models |
-| `ALLOW_SERVER_FALLBACK_KEY` | `false` | If `true`, lets the server's own key serve requests with no client key |
-| `VIBEGRAPH_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8000` | Comma-separated allowed origins |
+- Use [the explorer guide](../explorer/README.md) for hot reload, tests and both web builds. Refresh public example data with `python -m tools.build_demo` after changing `app/demo_project`. Inspect the resulting diff.
+- [CI](../.github/workflows/ci.yml) checks Python, frontend behavior, web and offline builds and a production browser run. The [Dockerfile](../Dockerfile) produces a combined, non-root web image. [Dockerfile.fly](../Dockerfile.fly) builds the separate API image.
+- The repository contains a conditional Fly deployment workflow for qualifying changes on `main`. Local builds and snapshots require no deployment credentials.

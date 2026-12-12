@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Trace a request across files, inspect incoming calls and compare two project maps. Review changes, removed links and candidate tests with the relevant source locations.
+- Open a local snapshot or a self-contained offline HTML report. Use `snapshot`, `report`, `review` and `context` from the CLI. Compare a working tree against a local Git revision with `--base`, or two directories with `--before`.
+- Prepare a focused Markdown brief for a coding agent. Export review evidence as JSON, or follow the optional review skill.
+- Explore Daily Planner and a reproducible checkout regression without an account. Follow the recorded tours and bilingual guides.
+- Select a model from nine cloud providers or a locally configured Ollama server.
+
+### Changed
+
+- Reworked the desktop and mobile explorer around the map, table, symbol inspector and keyboard search. English is the default with Turkish available throughout the workspace.
+- Resolved more imports, aliases and test callbacks. JSX usage can be included separately from ordinary calls.
+- Updated the web build to Node.js 24 and React Flow 13. Added web, API-only and offline checks. Docker Compose now binds to the local interface by default.
+- Browser credentials are scoped to a tab. A shared OpenRouter fallback key requires an explicit opt-in. See [the provider guide](docs/providers.md) before upgrading a deployment.
+
+### Fixed
+
+- Keep selected symbols visible as panels resize or a new selection interrupts an animation.
+- Keep uploaded source available after a provider key is removed during a valid upload session.
+- Order mutually recursive functions together without repeatedly scanning the full learning path.
+
 ## [0.5.0] - 2026-05-07
 
 ### Added

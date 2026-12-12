@@ -45,7 +45,7 @@ describe('useNodeInteraction - explanation cache', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -87,7 +87,7 @@ describe('useNodeInteraction - explanation cache', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -113,7 +113,7 @@ describe('useNodeInteraction - explanation cache', () => {
         onRequireAiKey,
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -140,7 +140,7 @@ describe('useNodeInteraction - explanation cache', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -174,7 +174,7 @@ describe('useNodeInteraction - explanation cache', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     expect(result.current.codePanelOpen).toBe(false);
@@ -219,7 +219,7 @@ describe('useNodeInteraction - onNodeClick', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     act(() => {
@@ -277,7 +277,7 @@ describe('useNodeInteraction - onNodeClick', () => {
         onRequireAiKey: vi.fn(),
         allNodes: [...graphNodes, secondNode],
         allEdges: graphEdges,
-      })
+      }),
     );
 
     act(() => {
@@ -297,7 +297,7 @@ describe('useNodeInteraction - onNodeClick', () => {
     await waitFor(() =>
       expect(result.current.explanation).toEqual({
         explanation: { technical: 'second explanation' },
-      })
+      }),
     );
 
     await act(async () => {
@@ -332,7 +332,7 @@ describe('useNodeInteraction - onNodeClick', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -347,7 +347,7 @@ describe('useNodeInteraction - onNodeClick', () => {
 
   it('shows a slow-teacher message when the explanation request times out', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(
-      new DOMException('The operation was aborted.', 'AbortError')
+      new DOMException('The operation was aborted.', 'AbortError'),
     );
 
     const { result } = renderHook(() =>
@@ -358,7 +358,7 @@ describe('useNodeInteraction - onNodeClick', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -378,7 +378,7 @@ describe('useNodeInteraction - onNodeClick', () => {
         onRequireAiKey: vi.fn(),
         allNodes: graphNodes,
         allEdges: graphEdges,
-      })
+      }),
     );
 
     await act(async () => {
@@ -413,7 +413,7 @@ describe('useNodeInteraction - API key namespacing & auth signal', () => {
           allEdges: graphEdges,
           ...extra,
         }),
-      { initialProps: { aiApiKey: key } }
+      { initialProps: { aiApiKey: key } },
     );
   }
 
@@ -460,7 +460,7 @@ describe('useNodeInteraction - API key namespacing & auth signal', () => {
           allNodes: graphNodes,
           allEdges: graphEdges,
         }),
-      { initialProps: { selectedModel: 'anthropic/claude-haiku-4.5' } }
+      { initialProps: { selectedModel: 'anthropic/claude-haiku-4.5' } },
     );
 
     await act(async () => {
@@ -538,12 +538,10 @@ describe('useNodeInteraction baked demo explanations', () => {
       snippet: 'def n1(): pass',
     };
     const getBakedExplanation = vi.fn((id, level) =>
-      id === 'n1' && level === 'intermediate' ? baked : null
+      id === 'n1' && level === 'intermediate' ? baked : null,
     );
 
-    const { result } = renderHook(() =>
-      useNodeInteraction({ aiReady: false, getBakedExplanation })
-    );
+    const { result } = renderHook(() => useNodeInteraction({ aiReady: false, getBakedExplanation }));
 
     await act(async () => {
       await result.current.fetchExplanation({ id: 'n1', data: {} }, 'technical', 'intermediate');
@@ -552,4 +550,28 @@ describe('useNodeInteraction baked demo explanations', () => {
     await waitFor(() => expect(result.current.explanation).toEqual(baked));
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+});
+
+it('shares in-flight work and structured answers when switching tabs', async () => {
+  vi.restoreAllMocks();
+  const request = deferred();
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(request.promise);
+  try {
+    const node = { id: 'f', data: { file: 'src/main.ts' } };
+    const { result } = renderHook(() => useNodeInteraction({ aiApiKey: 'fixture-key' }));
+    await act(async () => {
+      const first = result.current.fetchExplanation(node, 'technical');
+      await result.current.fetchExplanation(node, 'analogy');
+      request.resolve({
+        ok: true,
+        json: async () => ({ explanation: { technical: 'how', analogy: 'like' } }),
+      });
+      await first;
+    });
+    await act(() => result.current.fetchExplanation(node, 'analogy'));
+    expect(result.current.explanation.explanation.analogy).toBe('like');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    fetchSpy.mockRestore();
+  }
 });

@@ -1,6 +1,22 @@
 {
   "nodes": [
     {
+      "id": "module:analytics",
+      "type": "default",
+      "data": {
+        "label": "analytics.py",
+        "type": "module",
+        "file": "app/demo_project/analytics.py",
+        "path": "analytics.py",
+        "language": "python",
+        "entry_point": false
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
       "id": "summarize_progress",
       "type": "default",
       "data": {
@@ -9,7 +25,7 @@
         "lineno": 4,
         "docstring": null,
         "file": "app/demo_project/analytics.py",
-        "entry_point": true,
+        "entry_point": false,
         "end_lineno": 10,
         "loc": 7,
         "nesting_depth": 0,
@@ -17,7 +33,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "c652ef539f6e25bfd19c83d76599eda3",
+        "path": "analytics.py"
       },
       "position": {
         "x": 0,
@@ -33,7 +51,7 @@
         "lineno": 13,
         "docstring": null,
         "file": "app/demo_project/analytics.py",
-        "entry_point": true,
+        "entry_point": false,
         "end_lineno": 18,
         "loc": 6,
         "nesting_depth": 1,
@@ -41,7 +59,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "975ade22b997ccd3771d2fd9562d4743",
+        "path": "analytics.py"
       },
       "position": {
         "x": 0,
@@ -49,39 +69,15 @@
       }
     },
     {
-      "id": "builtin:round",
+      "id": "module:api",
       "type": "default",
       "data": {
-        "label": "round",
-        "type": "builtin",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "external:statistics.mean",
-      "type": "default",
-      "data": {
-        "label": "statistics.mean",
-        "type": "external",
-        "module": "statistics",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "builtin:len",
-      "type": "default",
-      "data": {
-        "label": "len",
-        "type": "builtin",
-        "file": null
+        "label": "api.py",
+        "type": "module",
+        "file": "app/demo_project/api.py",
+        "path": "api.py",
+        "language": "python",
+        "entry_point": false
       },
       "position": {
         "x": 0,
@@ -105,7 +101,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "27e4a30b7a0174c92f6ff6b4f4002c86",
+        "path": "api.py"
       },
       "position": {
         "x": 0,
@@ -129,7 +127,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "7a50149ff7e55866c6a3c05eb3da43bf",
+        "path": "api.py"
       },
       "position": {
         "x": 0,
@@ -145,7 +145,7 @@
         "lineno": 14,
         "docstring": null,
         "file": "app/demo_project/api.py",
-        "entry_point": true,
+        "entry_point": false,
         "end_lineno": 18,
         "loc": 5,
         "nesting_depth": 0,
@@ -153,7 +153,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "2508c39cf561f135fe0937209d5fd7c1",
+        "path": "api.py"
       },
       "position": {
         "x": 0,
@@ -177,7 +179,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "ca984b9546afb30f5f3dc7621c3e9e1b",
+        "path": "api.py"
       },
       "position": {
         "x": 0,
@@ -185,25 +189,15 @@
       }
     },
     {
-      "id": "builtin:print",
+      "id": "module:planner",
       "type": "default",
       "data": {
-        "label": "print",
-        "type": "builtin",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "unresolved:load_sessions",
-      "type": "default",
-      "data": {
-        "label": "load_sessions",
-        "type": "unresolved",
-        "file": null
+        "label": "planner.py",
+        "type": "module",
+        "file": "app/demo_project/planner.py",
+        "path": "planner.py",
+        "language": "python",
+        "entry_point": false
       },
       "position": {
         "x": 0,
@@ -227,33 +221,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "unresolved:build_plan",
-      "type": "default",
-      "data": {
-        "label": "build_plan",
-        "type": "unresolved",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "unresolved:get",
-      "type": "default",
-      "data": {
-        "label": "get",
-        "type": "unresolved",
-        "file": null
+        "language": "python",
+        "fingerprint": "06ef4da319bb74c863ad60fb5d178528",
+        "path": "planner.py"
       },
       "position": {
         "x": 0,
@@ -277,7 +247,9 @@
         "public_api": false,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "40df6ed9037bec08dd832f2446484332",
+        "path": "planner.py"
       },
       "position": {
         "x": 0,
@@ -301,7 +273,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "626cfa9b0cd9979515f662296b79a1b2",
+        "path": "planner.py"
       },
       "position": {
         "x": 0,
@@ -317,7 +291,7 @@
         "lineno": 18,
         "docstring": null,
         "file": "app/demo_project/planner.py",
-        "entry_point": true,
+        "entry_point": false,
         "end_lineno": 26,
         "loc": 9,
         "nesting_depth": 0,
@@ -325,7 +299,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "daa40d1cd42d5a2dc4b1ddc4ac8e0936",
+        "path": "planner.py"
       },
       "position": {
         "x": 0,
@@ -341,7 +317,7 @@
         "lineno": 29,
         "docstring": null,
         "file": "app/demo_project/planner.py",
-        "entry_point": true,
+        "entry_point": false,
         "end_lineno": 31,
         "loc": 3,
         "nesting_depth": 0,
@@ -349,7 +325,9 @@
         "public_api": true,
         "api_boundary": false,
         "side_effect_boundary": false,
-        "language": "python"
+        "language": "python",
+        "fingerprint": "de429ebd6e584a3f3d6874601f177cff",
+        "path": "planner.py"
       },
       "position": {
         "x": 0,
@@ -357,12 +335,15 @@
       }
     },
     {
-      "id": "builtin:enumerate",
+      "id": "module:test_planner",
       "type": "default",
       "data": {
-        "label": "enumerate",
-        "type": "builtin",
-        "file": null
+        "label": "test_planner.py",
+        "type": "module",
+        "file": "app/demo_project/test_planner.py",
+        "path": "test_planner.py",
+        "language": "python",
+        "entry_point": false
       },
       "position": {
         "x": 0,
@@ -370,12 +351,25 @@
       }
     },
     {
-      "id": "builtin:sorted",
+      "id": "test_focus_duration",
       "type": "default",
       "data": {
-        "label": "sorted",
-        "type": "builtin",
-        "file": null
+        "label": "test_focus_duration",
+        "type": "function",
+        "lineno": 4,
+        "docstring": null,
+        "file": "app/demo_project/test_planner.py",
+        "entry_point": true,
+        "end_lineno": 7,
+        "loc": 4,
+        "nesting_depth": 0,
+        "dependency_count": 1,
+        "public_api": true,
+        "api_boundary": false,
+        "side_effect_boundary": false,
+        "language": "python",
+        "fingerprint": "aa979fefc880da35cd2100b5152eec7b",
+        "path": "test_planner.py"
       },
       "position": {
         "x": 0,
@@ -383,12 +377,15 @@
       }
     },
     {
-      "id": "unresolved:items",
+      "id": "module:ui",
       "type": "default",
       "data": {
-        "label": "items",
-        "type": "unresolved",
-        "file": null
+        "label": "ui.ts",
+        "type": "module",
+        "file": "app/demo_project/ui.ts",
+        "path": "ui.ts",
+        "language": "typescript",
+        "entry_point": false
       },
       "position": {
         "x": 0,
@@ -412,7 +409,9 @@
         "dependency_count": 0,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "05664caa837534fbb13680d6b13da907",
+        "path": "ui.ts"
       },
       "position": {
         "x": 0,
@@ -436,7 +435,9 @@
         "dependency_count": 0,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "cf03dec11f68806a224296974441d721",
+        "path": "ui.ts"
       },
       "position": {
         "x": 0,
@@ -460,7 +461,9 @@
         "dependency_count": 0,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "9defa29c5603b0b7bb37e9d21686f6b4",
+        "path": "ui.ts"
       },
       "position": {
         "x": 0,
@@ -476,7 +479,7 @@
         "lineno": 19,
         "docstring": null,
         "file": "app/demo_project/ui.ts",
-        "entry_point": true,
+        "entry_point": false,
         "language": "typescript",
         "end_lineno": 21,
         "loc": 3,
@@ -484,7 +487,9 @@
         "dependency_count": 2,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "0b1aabf2f5815cfb2d9bb3f9db34a6dc",
+        "path": "ui.ts"
       },
       "position": {
         "x": 0,
@@ -492,12 +497,15 @@
       }
     },
     {
-      "id": "unresolved:map",
+      "id": "module:web",
       "type": "default",
       "data": {
-        "label": "map",
-        "type": "unresolved",
-        "file": null
+        "label": "web.js",
+        "type": "module",
+        "file": "app/demo_project/web.js",
+        "path": "web.js",
+        "language": "javascript",
+        "entry_point": false
       },
       "position": {
         "x": 0,
@@ -521,7 +529,9 @@
         "dependency_count": 0,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "32888bb40239d820d32d83b15edd15c6",
+        "path": "web.js"
       },
       "position": {
         "x": 0,
@@ -545,7 +555,9 @@
         "dependency_count": 0,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "66061be69f90c738c2a2873e73a202d7",
+        "path": "web.js"
       },
       "position": {
         "x": 0,
@@ -569,7 +581,9 @@
         "dependency_count": 3,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": true
+        "side_effect_boundary": true,
+        "fingerprint": "62447f1766903ceedc1568b6bb9a6347",
+        "path": "web.js"
       },
       "position": {
         "x": 0,
@@ -593,7 +607,9 @@
         "dependency_count": 4,
         "public_api": true,
         "api_boundary": false,
-        "side_effect_boundary": false
+        "side_effect_boundary": false,
+        "fingerprint": "d5cb66246fdb5fed3db1fadf8f7e363f",
+        "path": "web.js"
       },
       "position": {
         "x": 0,
@@ -601,12 +617,125 @@
       }
     },
     {
-      "id": "unresolved:json",
+      "id": "builtin:round",
       "type": "default",
       "data": {
-        "label": "json",
+        "label": "round",
+        "type": "builtin",
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "external:statistics.mean",
+      "type": "default",
+      "data": {
+        "label": "statistics.mean",
+        "type": "external",
+        "file": null,
+        "module": "statistics"
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "builtin:len",
+      "type": "default",
+      "data": {
+        "label": "len",
+        "type": "builtin",
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "builtin:print",
+      "type": "default",
+      "data": {
+        "label": "print",
+        "type": "builtin",
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "unresolved:get",
+      "type": "default",
+      "data": {
+        "label": "get",
         "type": "unresolved",
-        "file": null
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "builtin:enumerate",
+      "type": "default",
+      "data": {
+        "label": "enumerate",
+        "type": "builtin",
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "builtin:sorted",
+      "type": "default",
+      "data": {
+        "label": "sorted",
+        "type": "builtin",
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "unresolved:items",
+      "type": "default",
+      "data": {
+        "label": "items",
+        "type": "unresolved",
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "unresolved:map",
+      "type": "default",
+      "data": {
+        "label": "map",
+        "type": "unresolved",
+        "file": null,
+        "module": null
       },
       "position": {
         "x": 0,
@@ -619,7 +748,8 @@
       "data": {
         "label": "fetch",
         "type": "builtin",
-        "file": null
+        "file": null,
+        "module": null
       },
       "position": {
         "x": 0,
@@ -632,7 +762,22 @@
       "data": {
         "label": "stringify",
         "type": "unresolved",
-        "file": null
+        "file": null,
+        "module": null
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "unresolved:json",
+      "type": "default",
+      "data": {
+        "label": "json",
+        "type": "unresolved",
+        "file": null,
+        "module": null
       },
       "position": {
         "x": 0,
@@ -645,109 +790,8 @@
       "data": {
         "label": "console.log",
         "type": "external",
-        "module": "console",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "unresolved:fetchPlan",
-      "type": "default",
-      "data": {
-        "label": "fetchPlan",
-        "type": "unresolved",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "unresolved:setMode",
-      "type": "default",
-      "data": {
-        "label": "setMode",
-        "type": "unresolved",
-        "file": null
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "module:analytics",
-      "type": "default",
-      "data": {
-        "label": "analytics.py",
-        "type": "module",
-        "file": "app/demo_project/analytics.py",
-        "entry_point": false,
-        "language": "python"
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "module:api",
-      "type": "default",
-      "data": {
-        "label": "api.py",
-        "type": "module",
-        "file": "app/demo_project/api.py",
-        "entry_point": false,
-        "language": "python"
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "module:planner",
-      "type": "default",
-      "data": {
-        "label": "planner.py",
-        "type": "module",
-        "file": "app/demo_project/planner.py",
-        "entry_point": false,
-        "language": "python"
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "module:ui",
-      "type": "default",
-      "data": {
-        "label": "ui.ts",
-        "type": "module",
-        "file": "app/demo_project/ui.ts",
-        "entry_point": false,
-        "language": "typescript"
-      },
-      "position": {
-        "x": 0,
-        "y": 0
-      }
-    },
-    {
-      "id": "module:web",
-      "type": "default",
-      "data": {
-        "label": "web.js",
-        "type": "module",
-        "file": "app/demo_project/web.js",
-        "entry_point": false,
-        "language": "javascript"
+        "file": null,
+        "module": "console"
       },
       "position": {
         "x": 0,
@@ -757,388 +801,645 @@
   ],
   "edges": [
     {
-      "id": "esummarize_progress-builtin:round",
-      "source": "summarize_progress",
-      "target": "builtin:round",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "esummarize_progress-external:statistics.mean",
-      "source": "summarize_progress",
-      "target": "external:statistics.mean",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "esummarize_progress-builtin:len",
-      "source": "summarize_progress",
-      "target": "builtin:len",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eDemoRepository.load_sessions-builtin:print",
-      "source": "DemoRepository.load_sessions",
-      "target": "builtin:print",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebuild_daily_plan-DemoRepository",
-      "source": "build_daily_plan",
-      "target": "DemoRepository",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebuild_daily_plan-unresolved:load_sessions",
-      "source": "build_daily_plan",
-      "target": "unresolved:load_sessions",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebuild_daily_plan-LearningPlanner",
-      "source": "build_daily_plan",
-      "target": "LearningPlanner",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebuild_daily_plan-unresolved:build_plan",
-      "source": "build_daily_plan",
-      "target": "unresolved:build_plan",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ehandle_request-unresolved:get",
-      "source": "handle_request",
-      "target": "unresolved:get",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ehandle_request-build_daily_plan",
-      "source": "handle_request",
-      "target": "build_daily_plan",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eLearningPlanner.build_plan-summarize_progress",
-      "source": "LearningPlanner.build_plan",
-      "target": "summarize_progress",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eLearningPlanner.build_plan-detect_risk",
-      "source": "LearningPlanner.build_plan",
-      "target": "detect_risk",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eLearningPlanner.build_plan-rank_topics",
-      "source": "LearningPlanner.build_plan",
-      "target": "rank_topics",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eLearningPlanner.build_plan-create_step",
-      "source": "LearningPlanner.build_plan",
-      "target": "create_step",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eLearningPlanner.build_plan-builtin:enumerate",
-      "source": "LearningPlanner.build_plan",
-      "target": "builtin:enumerate",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "erank_topics-builtin:sorted",
-      "source": "rank_topics",
-      "target": "builtin:sorted",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "erank_topics-unresolved:items",
-      "source": "rank_topics",
-      "target": "unresolved:items",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "erenderPlan-unresolved:map",
-      "source": "renderPlan",
-      "target": "unresolved:map",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eDemoClient.fetchPlan-unresolved:json",
-      "source": "DemoClient.fetchPlan",
-      "target": "unresolved:json",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eDemoClient.fetchPlan-builtin:fetch",
-      "source": "DemoClient.fetchPlan",
-      "target": "builtin:fetch",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "eDemoClient.fetchPlan-unresolved:stringify",
-      "source": "DemoClient.fetchPlan",
-      "target": "unresolved:stringify",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebootDashboard-external:console.log",
-      "source": "bootDashboard",
-      "target": "external:console.log",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebootDashboard-renderPlan",
-      "source": "bootDashboard",
-      "target": "renderPlan",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebootDashboard-unresolved:fetchPlan",
-      "source": "bootDashboard",
-      "target": "unresolved:fetchPlan",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
-      "id": "ebootDashboard-unresolved:setMode",
-      "source": "bootDashboard",
-      "target": "unresolved:setMode",
-      "animated": true,
-      "data": {
-        "is_cycle_edge": false
-      }
-    },
-    {
       "id": "emodule:analytics-summarize_progress",
       "source": "module:analytics",
       "target": "summarize_progress",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:analytics-detect_risk",
       "source": "module:analytics",
       "target": "detect_risk",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
+      }
+    },
+    {
+      "id": "esummarize_progress-builtin:round",
+      "source": "summarize_progress",
+      "target": "builtin:round",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "builtin",
+        "call_sites": [
+          8,
+          9
+        ],
+        "call_count": 2
+      }
+    },
+    {
+      "id": "esummarize_progress-external:statistics.mean",
+      "source": "summarize_progress",
+      "target": "external:statistics.mean",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "external",
+        "call_sites": [
+          8
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "esummarize_progress-builtin:len",
+      "source": "summarize_progress",
+      "target": "builtin:len",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "builtin",
+        "call_sites": [
+          9
+        ],
+        "call_count": 2
       }
     },
     {
       "id": "emodule:api-DemoRepository",
       "source": "module:api",
       "target": "DemoRepository",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:api-build_daily_plan",
       "source": "module:api",
       "target": "build_daily_plan",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:api-handle_request",
       "source": "module:api",
       "target": "handle_request",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:api-module:planner",
       "source": "module:api",
       "target": "module:planner",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "imports"
+      }
+    },
+    {
+      "id": "eDemoRepository.load_sessions-builtin:print",
+      "source": "DemoRepository.load_sessions",
+      "target": "builtin:print",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "builtin",
+        "call_sites": [
+          6
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebuild_daily_plan-DemoRepository",
+      "source": "build_daily_plan",
+      "target": "DemoRepository",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "local",
+        "call_sites": [
+          15
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebuild_daily_plan-DemoRepository.load_sessions",
+      "source": "build_daily_plan",
+      "target": "DemoRepository.load_sessions",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "instance",
+        "call_sites": [
+          16
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebuild_daily_plan-LearningPlanner",
+      "source": "build_daily_plan",
+      "target": "LearningPlanner",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "import",
+        "call_sites": [
+          17
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebuild_daily_plan-LearningPlanner.build_plan",
+      "source": "build_daily_plan",
+      "target": "LearningPlanner.build_plan",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "instance",
+        "call_sites": [
+          18
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ehandle_request-unresolved:get",
+      "source": "handle_request",
+      "target": "unresolved:get",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "unresolved",
+        "call_sites": [
+          22
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ehandle_request-build_daily_plan",
+      "source": "handle_request",
+      "target": "build_daily_plan",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "local",
+        "call_sites": [
+          23
+        ],
+        "call_count": 1
       }
     },
     {
       "id": "emodule:planner-LearningPlanner",
       "source": "module:planner",
       "target": "LearningPlanner",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:planner-rank_topics",
       "source": "module:planner",
       "target": "rank_topics",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:planner-create_step",
       "source": "module:planner",
       "target": "create_step",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:planner-module:analytics",
       "source": "module:planner",
       "target": "module:analytics",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "imports"
+      }
+    },
+    {
+      "id": "eLearningPlanner.build_plan-summarize_progress",
+      "source": "LearningPlanner.build_plan",
+      "target": "summarize_progress",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "import",
+        "call_sites": [
+          9
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "eLearningPlanner.build_plan-detect_risk",
+      "source": "LearningPlanner.build_plan",
+      "target": "detect_risk",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "import",
+        "call_sites": [
+          10
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "eLearningPlanner.build_plan-rank_topics",
+      "source": "LearningPlanner.build_plan",
+      "target": "rank_topics",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "local",
+        "call_sites": [
+          11
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "eLearningPlanner.build_plan-create_step",
+      "source": "LearningPlanner.build_plan",
+      "target": "create_step",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "local",
+        "call_sites": [
+          13
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "eLearningPlanner.build_plan-builtin:enumerate",
+      "source": "LearningPlanner.build_plan",
+      "target": "builtin:enumerate",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "builtin",
+        "call_sites": [
+          14
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "erank_topics-builtin:sorted",
+      "source": "rank_topics",
+      "target": "builtin:sorted",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "builtin",
+        "call_sites": [
+          21
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "erank_topics-unresolved:items",
+      "source": "rank_topics",
+      "target": "unresolved:items",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "unresolved",
+        "call_sites": [
+          22
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "emodule:test_planner-test_focus_duration",
+      "source": "module:test_planner",
+      "target": "test_focus_duration",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "contains"
+      }
+    },
+    {
+      "id": "emodule:test_planner-module:planner",
+      "source": "module:test_planner",
+      "target": "module:planner",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "imports"
+      }
+    },
+    {
+      "id": "etest_focus_duration-create_step",
+      "source": "test_focus_duration",
+      "target": "create_step",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "import",
+        "call_sites": [
+          5,
+          7
+        ],
+        "call_count": 2
       }
     },
     {
       "id": "emodule:ui-ThemeController",
       "source": "module:ui",
       "target": "ThemeController",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:ui-formatMinutes",
       "source": "module:ui",
       "target": "formatMinutes",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:ui-renderPlan",
       "source": "module:ui",
       "target": "renderPlan",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
+      }
+    },
+    {
+      "id": "erenderPlan-unresolved:map",
+      "source": "renderPlan",
+      "target": "unresolved:map",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "unresolved",
+        "call_sites": [
+          20
+        ],
+        "call_count": 1
       }
     },
     {
       "id": "emodule:web-DemoClient",
       "source": "module:web",
       "target": "DemoClient",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
       }
     },
     {
       "id": "emodule:web-bootDashboard",
       "source": "module:web",
       "target": "bootDashboard",
-      "animated": true,
+      "animated": false,
       "data": {
-        "is_cycle_edge": false
+        "is_cycle_edge": false,
+        "kind": "contains"
+      }
+    },
+    {
+      "id": "emodule:web-module:ui",
+      "source": "module:web",
+      "target": "module:ui",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "imports"
+      }
+    },
+    {
+      "id": "eDemoClient.fetchPlan-builtin:fetch",
+      "source": "DemoClient.fetchPlan",
+      "target": "builtin:fetch",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "builtin",
+        "call_sites": [
+          9
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "eDemoClient.fetchPlan-unresolved:stringify",
+      "source": "DemoClient.fetchPlan",
+      "target": "unresolved:stringify",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "unresolved",
+        "call_sites": [
+          11
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "eDemoClient.fetchPlan-unresolved:json",
+      "source": "DemoClient.fetchPlan",
+      "target": "unresolved:json",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "unresolved",
+        "call_sites": [
+          13
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebootDashboard-ThemeController",
+      "source": "bootDashboard",
+      "target": "ThemeController",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "import",
+        "call_sites": [
+          18
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebootDashboard-ThemeController.setMode",
+      "source": "bootDashboard",
+      "target": "ThemeController.setMode",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "instance",
+        "call_sites": [
+          19
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebootDashboard-DemoClient",
+      "source": "bootDashboard",
+      "target": "DemoClient",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "local",
+        "call_sites": [
+          20
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebootDashboard-DemoClient.fetchPlan",
+      "source": "bootDashboard",
+      "target": "DemoClient.fetchPlan",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "instance",
+        "call_sites": [
+          21
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebootDashboard-external:console.log",
+      "source": "bootDashboard",
+      "target": "external:console.log",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "external",
+        "call_sites": [
+          22
+        ],
+        "call_count": 1
+      }
+    },
+    {
+      "id": "ebootDashboard-renderPlan",
+      "source": "bootDashboard",
+      "target": "renderPlan",
+      "animated": false,
+      "data": {
+        "is_cycle_edge": false,
+        "kind": "calls",
+        "resolution": "import",
+        "call_sites": [
+          22
+        ],
+        "call_count": 1
       }
     }
   ],
   "meta": {
     "truncated": false,
-    "total_nodes": 41,
-    "total_edges": 40,
-    "kept_nodes": 41,
-    "kept_edges": 40,
+    "total_nodes": 39,
+    "total_edges": 46,
+    "kept_nodes": 39,
+    "kept_edges": 46,
     "budget": null
   },
   "file_dependencies": [
     {
       "source_file": "app/demo_project/api.py",
-      "target_file": "planner",
+      "target_file": "app/demo_project/planner.py",
       "imports": [
         "LearningPlanner"
       ]
     },
     {
       "source_file": "app/demo_project/planner.py",
-      "target_file": "analytics",
+      "target_file": "app/demo_project/analytics.py",
       "imports": [
         "detect_risk",
         "summarize_progress"
+      ]
+    },
+    {
+      "source_file": "app/demo_project/test_planner.py",
+      "target_file": "app/demo_project/planner.py",
+      "imports": [
+        "create_step"
+      ]
+    },
+    {
+      "source_file": "app/demo_project/web.js",
+      "target_file": "app/demo_project/ui.ts",
+      "imports": [
+        "renderPlan",
+        "ThemeController"
       ]
     }
   ]

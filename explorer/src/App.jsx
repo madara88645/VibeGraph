@@ -1,6 +1,5 @@
+import { offline, bundled } from './workspace/offline';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ReactFlowProvider, useEdgesState, useNodesState } from 'reactflow';
-import 'reactflow/dist/style.css';
 
 import AISettingsModal from './components/AISettingsModal';
 import ChatDrawer from './components/ChatDrawer';
@@ -12,10 +11,9 @@ import GhostChoices from './components/GhostChoices';
 import GhostNarration from './components/GhostNarration';
 import GhostRunSummary from './components/GhostRunSummary';
 import GhostTutorialPanel from './components/GhostTutorialPanel';
-import GraphViewer from './components/GraphViewer';
+import Welcome from './workspace/Welcome';
 import LearningPath from './components/LearningPath';
-import ProjectUpload from './components/ProjectUpload';
-import SearchBar from './components/SearchBar';
+
 import SimulationControls from './components/SimulationControls';
 import { ToastProvider } from './components/Toast';
 import { useGhostRunner } from './hooks/useGhostRunner';
@@ -23,185 +21,58 @@ import { useGraphData } from './hooks/useGraphData';
 import { useNodeInteraction } from './hooks/useNodeInteraction';
 import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
-import {
-  DEFAULT_AI_CONFIG,
-  fetchAiConfig,
-  getStoredApiKey,
-  getStoredModel,
-  setStoredApiKey,
-  setStoredModel,
-} from './utils/aiClient';
 import { DemoContentProvider, useDemoContent } from './context/DemoContentContext';
 import { loadDemoAiContent, loadDemoGraph } from './utils/loadDemoGraph';
-import { getShortName } from './utils/stringUtils';
 
-function shortenModelName(modelName) {
-  // PERFORMANCE OPTIMIZATION (Bolt): Replaced array-allocating split().pop() with zero-allocation
-  // string methods to reduce garbage collection pressure during high-frequency renders.
-  const lastSlashIndex = modelName.lastIndexOf('/');
-  return lastSlashIndex !== -1 ? modelName.substring(lastSlashIndex + 1) : modelName;
-}
+import { ArrowLeft, Trash2, Play, X } from 'lucide-react';
+import { useAiSettings } from './hooks/useAiSettings';
+import LocaleProvider from './i18n/LocaleProvider';
+import { useLocale } from './i18n/locale';
+import TopBar from './workspace/TopBar';
+import Inspector from './workspace/Inspector';
+import SymbolTable from './workspace/SymbolTable';
+import { ModeBar, Pager } from './workspace/ModeBar';
+import BriefDialog from './workspace/BriefDialog';
+import { CANVAS_LIMIT, indexGraph, isSymbol, selectView, traverse } from './workspace/graph';
+import { makeSnapshot, download, readSnapshot, parseSnapshot } from './workspace/snapshot';
 
-const EXPLANATION_PANEL_CLOSE_MS = 300;
-
-// Badge copy is deliberately honest: a present-but-unchecked key shows "Key Set",
-// never "AI Ready". "AI Ready" is reserved for a server-provided key (no user key
-// required) or a key that has actually produced a successful response.
-const AI_STATUS_LABELS = {
-  ready: 'AI Ready',
-  set: 'Key Set',
-  invalid: 'Key Invalid',
-  needsKey: 'Key Needed',
-};
+const GraphViewer = React.lazy(() => import('./components/GraphViewer'));
+const INITIAL = { mode: 'map', depth: 3, page: 0, references: false, anchor: null, destination: null };
+const narrow = () => window.matchMedia?.('(max-width: 960px)').matches;
 
 function AppInner() {
-  const showToast = useToast();
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const { t, language } = useLocale();
+  const toast = useToast();
+  const [nodes, setNodes] = useState([]);
+  const [edges, setEdges] = useState([]);
   const { theme, toggleTheme } = useTheme();
   const uploadRef = useRef(null);
-  const headerRef = useRef(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
-  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
-  const [apiKey, setApiKeyState] = useState(() => getStoredApiKey());
-  const [selectedModel, setSelectedModelState] = useState(() => getStoredModel());
-  const [draftApiKey, setDraftApiKey] = useState(() => getStoredApiKey());
-  const [draftModel, setDraftModel] = useState(() => getStoredModel());
-  const [aiConfig, setAiConfig] = useState(DEFAULT_AI_CONFIG);
-  const [aiConfigError, setAiConfigError] = useState('');
-  // True only after an AI request actually reports an auth/invalid-key error.
-  const [keyInvalid, setKeyInvalid] = useState(false);
-  const [learningPathTopOffset, setLearningPathTopOffset] = useState(84);
-  const [showFirstSteps, setShowFirstSteps] = useState(true);
-  const [showTutorial, setShowTutorial] = useState(true);
+  const importRef = useRef(null);
+  const readAsBaseline = useRef(false);
+  const [projectRevision, setProjectRevision] = useState(0);
+  const [home, setHome] = useState(false);
+  const [includeRenders, setIncludeRenders] = useState(false);
+  const [presentation, setPresentation] = useState('auto');
+  const [view, setView] = useState(INITIAL);
+  const [baseline, setBaseline] = useState(null);
+  const [brief, setBrief] = useState(null);
   const [isDemoLoading, setIsDemoLoading] = useState(false);
-
-  const { isDemo, setDemoContent, clearDemoContent, getBakedExplanation, getCannedChats } =
-    useDemoContent();
-
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadConfig = async () => {
-      try {
-        const config = await fetchAiConfig();
-        if (cancelled) {
-          return;
-        }
-
-        setAiConfig(config);
-        setAiConfigError('');
-        setSelectedModelState((currentModel) => {
-          const allowedModels = config.allowedModels?.length
-            ? config.allowedModels
-            : DEFAULT_AI_CONFIG.allowedModels;
-          const nextModel =
-            currentModel && allowedModels.includes(currentModel)
-              ? currentModel
-              : config.defaultModel || allowedModels[0] || DEFAULT_AI_CONFIG.defaultModel;
-          setStoredModel(nextModel);
-          return nextModel;
-        });
-      } catch {
-        if (cancelled) {
-          return;
-        }
-
-        setAiConfig(DEFAULT_AI_CONFIG);
-        setAiConfigError('Could not load backend AI config. Using safe local defaults.');
-        setSelectedModelState((currentModel) => {
-          const nextModel =
-            currentModel && DEFAULT_AI_CONFIG.allowedModels.includes(currentModel)
-              ? currentModel
-              : DEFAULT_AI_CONFIG.defaultModel;
-          setStoredModel(nextModel);
-          return nextModel;
-        });
-        showToast('Could not load backend AI config. Using safe local defaults.', 'info');
-      }
-    };
-
-    loadConfig();
-    return () => {
-      cancelled = true;
-    };
-  }, [showToast]);
-
-  const effectiveModel =
-    selectedModel || aiConfig.defaultModel || DEFAULT_AI_CONFIG.defaultModel;
-  const aiReady = Boolean(apiKey.trim()) || !aiConfig.requiresUserKey;
-  const aiStatus = !aiConfig.requiresUserKey
-    ? 'ready'
-    : !apiKey.trim()
-      ? 'needsKey'
-      : keyInvalid
-        ? 'invalid'
-        : 'set';
-  const aiStatusIsWarning = aiStatus === 'invalid' || aiStatus === 'needsKey';
-
-  const openAiSettings = useCallback(
-    (message) => {
-      if (message) {
-        showToast(message, 'info');
-      }
-      setDraftApiKey(apiKey);
-      setDraftModel(effectiveModel);
-      setAiSettingsOpen(true);
-    },
-    [apiKey, effectiveModel, showToast]
-  );
-
-  const handleSaveAiSettings = useCallback(
-    ({ apiKey: nextApiKey, model }) => {
-      const cleanedKey = nextApiKey.trim();
-      const allowedModels = aiConfig.allowedModels?.length
-        ? aiConfig.allowedModels
-        : DEFAULT_AI_CONFIG.allowedModels;
-      const nextModel =
-        model && allowedModels.includes(model)
-          ? model
-          : aiConfig.defaultModel || allowedModels[0] || DEFAULT_AI_CONFIG.defaultModel;
-
-      setApiKeyState(cleanedKey);
-      setStoredApiKey(cleanedKey);
-      setSelectedModelState(nextModel);
-      setStoredModel(nextModel);
-      // A freshly saved/changed key is not yet known to be bad; let the next
-      // request re-prove it rather than carrying over a stale "invalid" badge.
-      setKeyInvalid(false);
-
-      showToast(
-        cleanedKey
-          ? 'AI settings saved for this session.'
-          : 'Model saved. Add your OpenRouter key when you are ready.',
-        'success'
-      );
-    },
-    [aiConfig.allowedModels, aiConfig.defaultModel, showToast]
-  );
-
-  const handleClearAiKey = useCallback(() => {
-    setApiKeyState('');
-    setDraftApiKey('');
-    setStoredApiKey('');
-    setKeyInvalid(false);
-    showToast('Session API key cleared.', 'info');
-  }, [showToast]);
-
-  const aiContext = useMemo(
-    () => ({
-      aiApiKey: apiKey,
-      selectedModel: effectiveModel,
-      aiReady,
-      onRequireAiKey: openAiSettings,
-      onAuthError: () => setKeyInvalid(true),
-      onAuthCleared: () => setKeyInvalid(false),
-    }),
-    [aiReady, apiKey, effectiveModel, openAiSettings]
-  );
-
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [showRunner, setShowRunner] = useState(false);
+  const [narrateFor, setNarrateFor] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => !narrow());
+  const [explanationDismissed, setExplanationDismissed] = useState(false);
+  const ai = useAiSettings();
+  const { isDemo, setDemoContent, clearDemoContent, getBakedExplanation, getCannedChats } = useDemoContent();
+  const onLoadBaseline = useCallback((previous) => {
+    setBaseline(previous);
+    setPresentation('auto');
+    setPanelOpen(true);
+    setView({ ...INITIAL, mode: 'compare' });
+  }, []);
+  const data = useGraphData(setNodes, setEdges, view, baseline, onLoadBaseline, includeRenders);
   const {
     allNodes,
     allNodesMap,
@@ -214,53 +85,31 @@ function AppInner() {
     graphMeta,
     handleUploadSuccess,
     currentDegreeMap,
-  } = useGraphData(setNodes, setEdges);
-
-  const hasGraph = allNodes.length > 0 || allEdges.length > 0;
-
-  // Only surface a key warning ("Key Needed"/"Key Invalid") once a real,
-  // non-demo graph is loaded. On the landing page (no graph) the warning
-  // contradicts the "No upload, no API key" promise; in the zero-key demo,
-  // answers are pre-baked. Honest positive states (AI Ready / Key Set) always
-  // render.
-  const showAiStatusBadge = !aiStatusIsWarning || (hasGraph && !isDemo);
-
-  useEffect(() => {
-    if (!hasGraph) {
-      return;
-    }
-
-    const headerElement = headerRef.current;
-    if (!headerElement) {
-      return;
-    }
-
-    const updateLearningPathOffset = () => {
-      const { bottom } = headerElement.getBoundingClientRect();
-      setLearningPathTopOffset(Math.max(84, Math.round(bottom + 12)));
-    };
-
-    updateLearningPathOffset();
-
-    if (typeof ResizeObserver === 'function') {
-      const resizeObserver = new ResizeObserver(() => {
-        updateLearningPathOffset();
-      });
-      resizeObserver.observe(headerElement);
-
-      return () => {
-        resizeObserver.disconnect();
-      };
-    }
-
-    window.addEventListener('resize', updateLearningPathOffset);
-    return () => {
-      window.removeEventListener('resize', updateLearningPathOffset);
-    };
-  }, [hasGraph]);
-
+    projectName,
+    source,
+    visible,
+  } = data;
+  const index = useMemo(() => data.index || indexGraph(allNodes, allEdges), [data.index, allNodes, allEdges]);
+  const snapshot = source === 'snapshot';
+  const demo = isDemo || source === 'demo';
+  const loaded = allNodes.length > 0;
+  const hasGraph = !home && loaded;
+  const list = hasGraph && (presentation === 'list' || (presentation === 'auto' && visible?.total > 18));
+  const { apiKey, effectiveModel } = ai;
+  const aiContext = useMemo(
+    () =>
+      snapshot || demo ? { ...ai.aiContext, aiApiKey: '', aiReady: false, offline: true } : ai.aiContext,
+    [snapshot, demo, ai.aiContext],
+  );
+  const modelId = ai.provider + '/' + effectiveModel;
+  const narrator = useMemo(
+    () => ({ ...aiContext, aiReady: aiContext.aiReady && modelId === narrateFor }),
+    [aiContext, modelId, narrateFor],
+  );
+  const interaction = useNodeInteraction({ ...aiContext, allNodes, allEdges, getBakedExplanation });
   const {
     selectedNode,
+    setSelectedNode,
     explanation,
     loading,
     codePanelOpen,
@@ -273,19 +122,8 @@ function AppInner() {
     setLearningPathOpen,
     fetchExplanation,
     handleSelectNode,
-    onNodeClick,
     resetInteractionState,
-  } = useNodeInteraction({ ...aiContext, allNodes, allEdges, getBakedExplanation });
-
-  // Dismissing the explanation panel must not drop the node selection itself:
-  // the graph keeps rendering that node as selected, and Chat is still meant to
-  // answer questions about it. Tracking dismissal separately keeps the graph,
-  // Chat and the panel telling the user the same story (#559).
-  const [explanationDismissed, setExplanationDismissed] = useState(false);
-  const explanationPanelOpen = Boolean(selectedNode) && !explanationDismissed;
-  const [explanationPanelClosing, setExplanationPanelClosing] = useState(false);
-  const explanationPanelCloseTimerRef = useRef(null);
-  const explanationPanelLayoutOpen = explanationPanelOpen || explanationPanelClosing;
+  } = interaction;
 
   const {
     isPlaying,
@@ -304,413 +142,606 @@ function AppInner() {
     availableNextNodes,
     onUserChooseNext,
     narration,
+    clearNarration,
     runSummary,
     ghostTutorial,
     stepSummaries,
-  } = useGhostRunner(nodes, edges, setNodes, setEdges, setCodePanelNode, aiContext, currentDegreeMap);
+  } = useGhostRunner(nodes, edges, setNodes, setEdges, setCodePanelNode, narrator, currentDegreeMap);
+  useEffect(() => {
+    const escape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !hasGraph || !narrow()) return;
+      if (event.target?.closest?.('dialog, input, textarea, select, [role="dialog"]')) return;
+      if (brief || ai.modal.isOpen || !explanationDismissed || learningPathOpen || codePanelOpen || chatOpen)
+        return;
+      if (sidebarOpen) setSidebarOpen(false);
+      else if (panelOpen) setPanelOpen(false);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [
+    ai.modal.isOpen,
+    brief,
+    chatOpen,
+    codePanelOpen,
+    explanationDismissed,
+    hasGraph,
+    learningPathOpen,
+    panelOpen,
+    sidebarOpen,
+  ]);
 
-  const onUploadSuccess = useCallback(
-    (result, _resetCallback, source) => {
-      handleUploadSuccess(result, () => {
-        resetInteractionState();
-        onResetSimulation();
-        setShowFirstSteps(true);
-      }, source);
-    },
-    [handleUploadSuccess, onResetSimulation, resetInteractionState]
-  );
-
-  const handleToggleSimulation = useCallback(
-    () => setIsPlaying((prev) => !prev),
-    [setIsPlaying]
-  );
-  const handleToggleChat = useCallback(
-    () => setChatOpen((prev) => !prev),
-    [setChatOpen]
-  );
-  const handleToggleCodePanel = useCallback(
-    () => setCodePanelOpen((prev) => !prev),
-    [setCodePanelOpen]
-  );
-  const handleCloseLearningPath = useCallback(
-    () => setLearningPathOpen(false),
-    [setLearningPathOpen]
-  );
-  const handleRequestUpload = useCallback(
-    () => uploadRef.current?.openModal(),
-    []
-  );
-  const handleLoadDemo = useCallback(async () => {
-    setIsDemoLoading(true);
-    try {
-      const [data, ai] = await Promise.all([loadDemoGraph(), loadDemoAiContent()]);
-      setDemoContent(ai);                 // ai may be null → context stays not-demo
-      onUploadSuccess(data, undefined, 'demo');
-      showToast('Demo project loaded successfully!', 'success');
-    } catch (err) {
-      showToast('Failed to load demo project: ' + err.message, 'error');
-    } finally {
-      setIsDemoLoading(false);
-    }
-  }, [onUploadSuccess, showToast, setDemoContent]);
-  const handleSelectFile = useCallback(
-    (file) => {
-      setSelectedFile(file);
-      setSidebarOpen(false);
-    },
-    [setSelectedFile]
-  );
-  const handleCloseExplanation = useCallback(() => {
-    setExplanationPanelClosing(true);
-
-    if (explanationPanelCloseTimerRef.current) {
-      clearTimeout(explanationPanelCloseTimerRef.current);
-    }
-
-    explanationPanelCloseTimerRef.current = setTimeout(() => {
-      setExplanationPanelClosing(false);
-      explanationPanelCloseTimerRef.current = null;
-    }, EXPLANATION_PANEL_CLOSE_MS);
-
+  const hideExtras = useCallback(() => {
     setExplanationDismissed(true);
-  }, []);
-
-  // Re-opening the panel is what selecting a node means, including selecting the
-  // same node again after dismissing it.
-  const handleSelectNodeWithExplanation = useCallback(
-    (node) => {
-      setExplanationDismissed(false);
-      handleSelectNode(node);
+    setChatOpen(false);
+    setCodePanelOpen(false);
+    setLearningPathOpen(false);
+    setSidebarOpen(false);
+    setShowRunner(false);
+    setNarrateFor('');
+    setShowTutorial(false);
+    setBrief(null);
+    onResetSimulation();
+  }, [onResetSimulation, setChatOpen, setCodePanelOpen, setLearningPathOpen]);
+  const onUploadSuccess = useCallback(
+    (result, _reset, source) => {
+      handleUploadSuccess(
+        result,
+        () => {
+          hideExtras();
+          resetInteractionState();
+          setHome(false);
+          setPresentation('auto');
+          setProjectRevision((n) => n + 1);
+          if (!baseline) setIncludeRenders(false);
+          const previous = source === 'demo' || !result.nodes.length ? null : result.baseline || baseline;
+          setBaseline(previous);
+          setView(previous ? { ...INITIAL, mode: 'compare' } : INITIAL);
+          setPanelOpen(!!previous || !narrow());
+        },
+        source,
+      );
     },
-    [handleSelectNode]
+    [handleUploadSuccess, hideExtras, resetInteractionState, baseline],
   );
 
-  const handleNodeClickWithExplanation = useCallback(
-    (event, node) => {
-      setExplanationDismissed(false);
-      return onNodeClick(event, node);
+  const handleLoadDemo = useCallback(
+    async (choice) => {
+      setIsDemoLoading(true);
+      try {
+        const [project, content] = await Promise.all([loadDemoGraph(), loadDemoAiContent()]);
+        setDemoContent(content);
+        onUploadSuccess(project, undefined, 'demo');
+        if (choice === 'trace' || choice === 'impact') {
+          setView({
+            ...INITIAL,
+            mode: choice,
+            anchor: choice === 'trace' ? 'handle_request' : 'create_step',
+            destination: 'create_step',
+          });
+          setPanelOpen(true);
+        } else if (choice === 'brief') setBrief('create_step');
+      } catch {
+        toast(t('Could not load the example. Please retry.', 'Örnek açılamadı. Tekrar dene.'), 'error');
+      } finally {
+        setIsDemoLoading(false);
+      }
     },
-    [onNodeClick]
+    [onUploadSuccess, setDemoContent, toast, t],
   );
 
-  useEffect(() => () => {
-    if (explanationPanelCloseTimerRef.current) {
-      clearTimeout(explanationPanelCloseTimerRef.current);
+  const importFile = (asBaseline = false) => {
+    readAsBaseline.current = asBaseline === true;
+    importRef.current.click();
+  };
+  const handleImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compare = readAsBaseline.current;
+    e.target.value = '';
+    try {
+      const project = await readSnapshot(file);
+      if (compare) onLoadBaseline(project);
+      else {
+        clearDemoContent();
+        onUploadSuccess(project, undefined, 'snapshot');
+      }
+    } catch {
+      toast(
+        t(
+          'Open a valid .vibegraph.json snapshot up to 15 MB.',
+          '15 MB’a kadar geçerli bir .vibegraph.json dosyası seç.',
+        ),
+        'error',
+      );
     }
-  }, []);
-  const handleCloseSidebar = useCallback(() => setSidebarOpen(false), []);
-  const handleToggleSidebar = useCallback(
-    () => setSidebarOpen((prev) => !prev),
-    []
+  };
+  const tryComparison = async () => {
+    try {
+      const response = offline
+        ? new Response(JSON.stringify(bundled().previous))
+        : await fetch('/demo_baseline.vibegraph.json');
+      if (!response.ok) throw new Error();
+      const previous = parseSnapshot(await response.text());
+      onLoadBaseline(previous);
+    } catch {
+      toast(t('Could not load the earlier demo version.', 'Örneğin önceki sürümü açılamadı.'), 'error');
+    }
+  };
+  const exportSnapshot = () => {
+    try {
+      const payload = makeSnapshot(index, projectName, graphMeta);
+      download(JSON.stringify(payload), 'project.vibegraph.json', 'application/json');
+    } catch {
+      toast(t('Could not save this map.', 'Harita kaydedilemedi.'), 'error');
+    }
+  };
+  const update = (change) => {
+    if (stepCount || isPlaying) onResetSimulation();
+    setView((v) => ({ ...v, page: 0, ...change }));
+  };
+  const changeMode = (next, id) => {
+    hideExtras();
+    setPresentation('auto');
+    const symbol = id || (isSymbol(selectedNode) ? selectedNode.id : null);
+    let anchor = symbol || view.anchor;
+    if (!anchor && next === 'impact') anchor = index.hubs[0]?.id;
+    anchor ||= index.roots[0]?.id || index.symbols[0]?.id;
+    let destination = null;
+    if (next === 'trace' && anchor) {
+      const reachable = traverse(index, anchor, 'outgoing').distance;
+      destination =
+        [...reachable.keys()].reverse().find((k) => k !== anchor && isSymbol(index.byId.get(k))) || null;
+      if (!destination) {
+        const upstream = [...traverse(index, anchor).distance.keys()];
+        if (upstream.length > 1) {
+          destination = anchor;
+          anchor = upstream.at(-1);
+        }
+      }
+    }
+    if (next === 'map') {
+      setSelectedNode(null);
+      setCodePanelNode(null);
+      setSelectedFile(selectedFile === '_external' ? null : selectedFile);
+    }
+    setView({ ...INITIAL, mode: next, anchor: next === 'map' ? null : anchor, destination });
+    setPanelOpen(next !== 'map' || !narrow());
+  };
+
+  const selectFile = useCallback(
+    (file) => {
+      hideExtras();
+      setSelectedNode(null);
+      setCodePanelNode(null);
+      setSelectedFile(file);
+      setPresentation('auto');
+      setView({ ...INITIAL, references: file === '_external' });
+      setPanelOpen(!narrow());
+    },
+    [hideExtras, setCodePanelNode, setSelectedFile, setSelectedNode],
   );
+
+  const inspect = useCallback(
+    (node, navigate = false) => {
+      if (!node) return;
+      const original = allNodesMap.get(node.id) || node;
+      setExplanationDismissed(true);
+      handleSelectNode(original);
+      setPanelOpen(true);
+      setSidebarOpen(false);
+      setPresentation('map');
+      if (navigate || view.mode !== 'map' || !visible?.nodes.some((n) => n.id === node.id)) {
+        const file = original.data.file || '_external';
+        const references = !isSymbol(original);
+        const selection = selectView(index, file, { references });
+        const offset = [...selection.ids].indexOf(original.id);
+        setSelectedFile(file);
+        setView({
+          ...INITIAL,
+          references,
+          page: Math.max(0, Math.floor(offset / (visible?.pageSize || CANVAS_LIMIT))),
+        });
+        if (isPlaying || stepCount) onResetSimulation();
+      }
+    },
+    [
+      allNodesMap,
+      handleSelectNode,
+      index,
+      isPlaying,
+      onResetSimulation,
+      setSelectedFile,
+      stepCount,
+      view.mode,
+      visible,
+    ],
+  );
+  const gotoSymbol = useCallback((node) => inspect(node, true), [inspect]);
+  const selectOnCanvas = useCallback((_event, node) => inspect(node), [inspect]);
+  const onLearn = () => {
+    if (!learningPathOpen) hideExtras();
+    setLearningPathOpen(!learningPathOpen);
+    setExplanationDismissed(true);
+    if (narrow()) setPanelOpen(false);
+  };
+  const showExplanation = hasGraph && !snapshot && !explanationDismissed && !!selectedNode;
+  const openSource = (node) => {
+    setChatOpen(false);
+    setCodePanelNode(node);
+    setCodePanelOpen(true);
+    if (narrow()) setPanelOpen(false);
+  };
+  const togglePanel = () => {
+    setSidebarOpen(false);
+    setExplanationDismissed(true);
+    setPanelOpen((prev) => !prev);
+  };
+  const handleToggleSimulation = useCallback(() => setIsPlaying((prev) => !prev), [setIsPlaying]);
+  const disableNarration = () => {
+    clearNarration();
+    setNarrateFor('');
+  };
+  const toggleRunner = () => {
+    hideExtras();
+    setPresentation('map');
+    setShowRunner(!showRunner);
+    if (narrow()) setPanelOpen(false);
+  };
+  const selectLesson = (node) => {
+    gotoSymbol(node);
+    if (narrow()) setPanelOpen(false);
+  };
+  const disconnectContext = () => {
+    setExplanationDismissed(true);
+    disableNarration();
+    setChatOpen(false);
+    setSelectedNode(selectedNode);
+  };
+  const navigateHome = () => {
+    if (!hasGraph) return;
+    hideExtras();
+    setHome(true);
+  };
+  const clearProject = () => {
+    clearDemoContent();
+    setBaseline(null);
+    onUploadSuccess({ nodes: [], edges: [] });
+  };
 
   return (
-    <div className="app-shell">
-      <div
-        className={`sidebar-overlay ${sidebarOpen ? 'sidebar-open' : ''}`}
-        onClick={handleCloseSidebar}
+    <div
+      className={`app-shell ${hasGraph ? 'with-project' : 'at-home'}${panelOpen ? ' inspector-visible' : ''}${showRunner ? ' runner-visible' : ''}${showExplanation ? ' explaining' : ''}${chatOpen ? ' chatting' : ''}${codePanelOpen ? ' reading-code' : ''}`}
+    >
+      <TopBar
+        {...{
+          uploadRef,
+          hasGraph,
+          projectName,
+          demo,
+          snapshot,
+          allNodes,
+          ai,
+          clearDemoContent,
+          onUploadSuccess,
+          isDemoLoading,
+          theme,
+          toggleTheme,
+          onLearn,
+        }}
+        onHome={navigateHome}
+        onImport={importFile}
+        onSelect={gotoSymbol}
+        learning={learningPathOpen}
+        onLoadDemo={handleLoadDemo}
       />
-
-      <FileSidebar
-        files={files}
-        selectedFile={selectedFile}
-        onSelectFile={handleSelectFile}
-        nodeStats={nodeStats}
-        totalNodeCount={allNodes.length}
-        mobileOpen={sidebarOpen}
-        fileDependencies={fileDependencies}
-        collapsed={isSidebarCollapsed}
+      <input
+        ref={importRef}
+        type="file"
+        hidden
+        onChange={handleImport}
+        accept=".json,application/json"
+        aria-label={t('Snapshot file', 'Harita dosyası')}
       />
-
-      <div className="main-area">
-        <button
-          className={`sidebar-desktop-toggle-btn ${isSidebarCollapsed ? 'collapsed' : ''}`}
-          onClick={() => setIsSidebarCollapsed(prev => !prev)}
-          aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ transform: isSidebarCollapsed ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.25s ease' }}
-          >
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-        </button>
-
-        <div
-          ref={headerRef}
-          className={[
-            'vibe-header',
-            hasGraph ? 'vibe-header-with-export' : 'vibe-header-compact',
-            explanationPanelLayoutOpen ? 'vibe-header-panel-open' : '',
-          ].filter(Boolean).join(' ')}
-        >
-          <button
-            className="hamburger-btn"
-            onClick={handleToggleSidebar}
-            title="Toggle sidebar"
-            aria-label="Toggle sidebar"
-            aria-controls="file-sidebar-panel"
-            aria-expanded={sidebarOpen}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-primary)',
-              cursor: 'pointer',
-              fontSize: '20px',
-              padding: '4px 8px',
-              display: 'none',
-            }}
-          >
-            <span aria-hidden="true">Menu</span>
+      {home && loaded && (
+        <div className="resume-bar">
+          <button className="text-btn" onClick={() => setHome(false)}>
+            <ArrowLeft size={15} />
+            {t('Resume', 'Devam et')} · {projectName}
           </button>
-
-          <img src="/vibegraph-mark-small.svg" alt="VibeGraph" className="header-logo" width="22" height="22" />
-          <h1>VibeGraph Explorer</h1>
-          {showAiStatusBadge ? (
-            <span className={`status-badge ${aiStatusIsWarning ? 'status-badge-warning' : ''}`}>
-              {AI_STATUS_LABELS[aiStatus]}
-            </span>
-          ) : null}
-
-          <span className="current-file-badge">
-            Model: {shortenModelName(effectiveModel)}
-          </span>
-
-          {selectedFile ? (
-            <span className="current-file-badge">
-              File: {getShortName(selectedFile)}
-            </span>
-          ) : null}
-
-          <button
-            className="header-action-btn"
-            onClick={() => openAiSettings()}
-            title="AI Settings"
-            aria-label="AI Settings"
-          >
-            AI Settings
+          <button className="text-btn" onClick={clearProject}>
+            <Trash2 size={14} />
+            {t('Clear project', 'Projeyi temizle')}
           </button>
-
-          {hasGraph ? (
-            <button
-              className="header-action-btn"
-              onClick={() => setLearningPathOpen((prev) => !prev)}
-              title="Learning Path"
-              aria-label="Learning Path"
-              aria-controls="learning-path-panel"
-              aria-expanded={learningPathOpen}
-            >
-              Learn
-            </button>
-          ) : null}
-          
-          <button
-            className="theme-toggle-btn"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="theme-toggle-icon theme-toggle-sun"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-            </svg>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="theme-toggle-icon theme-toggle-moon"
-              aria-hidden="true"
-            >
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-            </svg>
-          </button>
-
-
-          <ProjectUpload
-            ref={uploadRef}
-            onUploadSuccess={onUploadSuccess}
-            uploadLimits={aiConfig.uploadLimits}
-            onClearDemo={clearDemoContent}
-            onLoadDemo={handleLoadDemo}
-            isDemoLoading={isDemoLoading}
-          />
-
-          {hasGraph ? (
-            <SearchBar
-              allNodes={allNodes}
-              onSelectNode={handleSelectNodeWithExplanation}
-              onSelectFile={setSelectedFile}
-            />
-          ) : null}
         </div>
-
-        <div
-          className={`graph-shell ${explanationPanelLayoutOpen ? 'graph-shell-panel-open' : ''}`}
-          style={{ '--vibe-header-safe-bottom': `${learningPathTopOffset}px` }}
-        >
-          {hasGraph ? (
-            <LearningPath
-              selectedFile={selectedFile}
-              allNodes={allNodes}
-              allNodesMap={allNodesMap}
-              allEdges={allEdges}
-              onSelectNode={handleSelectNodeWithExplanation}
-              onSelectFile={setSelectedFile}
-              isOpen={learningPathOpen}
-              onToggle={handleCloseLearningPath}
-              apiKey={apiKey}
-              selectedModel={effectiveModel}
-              topOffset={learningPathTopOffset}
-            />
-          ) : null}
-
-          {hasGraph && showFirstSteps ? (
-            <div
-              className="first-steps-banner"
-              role="region"
-              aria-label="Getting started"
-            >
-              <div role="status" aria-live="polite">
-                <strong>Graph loaded!</strong> Click any node for an AI explanation, open Chat for follow-up questions, or use Ghost Runner to trace execution.
-              </div>
-              <button
-                className="first-steps-dismiss"
-                onClick={() => setShowFirstSteps(false)}
-                aria-label="Dismiss first steps message"
-              >
-                Got it
-              </button>
-            </div>
-          ) : null}
-          <ErrorBoundary>
-            <GraphViewer
-              nodes={nodes}
-              edges={edges}
-              graphMeta={graphMeta}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onNodeClick={handleNodeClickWithExplanation}
-              onRequestUpload={handleRequestUpload}
-              onLoadDemo={handleLoadDemo}
-              isDemoLoading={isDemoLoading}
-            />
-          </ErrorBoundary>
-
-          {hasGraph ? (
-            <>
-              <GhostTutorialPanel
-                ghostTutorial={ghostTutorial}
-                stepSummaries={stepSummaries}
-                totalNodes={totalNodes}
-                showTutorial={showTutorial}
-                onClose={() => setShowTutorial(false)}
-              />
-
-              <GhostNarration narration={narration} isPlaying={isPlaying} />
-              <GhostChoices
-                availableNextNodes={availableNextNodes}
-                onChoose={onUserChooseNext}
-                isPlaying={isPlaying}
-                mode={mode}
-              />
-              <GhostRunSummary runSummary={runSummary} isPlaying={isPlaying} />
-
-              <SimulationControls
-                isPlaying={isPlaying}
-                onToggle={handleToggleSimulation}
-                onReset={onResetSimulation}
-                stepCount={stepCount}
-                speed={speed}
-                onSpeedChange={setSpeed}
-                currentLabel={currentLabel}
-                strategy={strategy}
-                onStrategyChange={setStrategy}
-                mode={mode}
-                onModeChange={setMode}
-                visitedCount={visitedCount}
-                totalNodes={totalNodes}
-                showTutorial={showTutorial}
-                onToggleTutorial={() => setShowTutorial((prev) => !prev)}
-              />
-            </>
-          ) : null}
-
-
-          <ExplanationPanel
-            node={explanationPanelOpen ? selectedNode : null}
-            explanation={explanation}
-            loading={loading}
-            onClose={handleCloseExplanation}
-            fetchExplanation={fetchExplanation}
-            onOpenAiSettings={openAiSettings}
+      )}
+      <div className="workbench">
+        {sidebarOpen && (
+          <button
+            className="drawer-backdrop"
+            onClick={() => setSidebarOpen(false)}
+            aria-label={t('Close files', 'Dosyaları kapat')}
           />
-
-          {hasGraph ? (
-            <ErrorBoundary>
-              <ChatDrawer
-                selectedNode={selectedNode}
-                allNodes={allNodes}
-                allEdges={allEdges}
-                isOpen={chatOpen}
-                onToggle={handleToggleChat}
-                apiKey={apiKey}
+        )}
+        <FileSidebar
+          key={projectRevision}
+          files={files}
+          selectedFile={view.mode === 'map' ? selectedFile : null}
+          onSelectFile={selectFile}
+          nodeStats={nodeStats}
+          totalNodeCount={allNodes.length}
+          mobileOpen={sidebarOpen}
+          fileDependencies={fileDependencies}
+          collapsed={!hasGraph || collapsed}
+          onClose={() => setSidebarOpen(false)}
+        />
+        <div className="main-area" role={hasGraph ? 'main' : undefined}>
+          {hasGraph && (
+            <h1 className="visually-hidden">
+              {projectName} · {t('Code explorer', 'Kod gezgini')}
+            </h1>
+          )}
+          {hasGraph && (
+            <ModeBar
+              view={view}
+              setMode={changeMode}
+              update={update}
+              filesOpen={narrow() ? sidebarOpen : !collapsed}
+              toggleFiles={() => (narrow() ? setSidebarOpen((v) => !v) : setCollapsed((v) => !v))}
+              list={list}
+              toggleList={() => {
+                hideExtras();
+                setPresentation(list ? 'map' : 'list');
+              }}
+              panelOpen={panelOpen}
+              togglePanel={togglePanel}
+              symbolCount={index.symbols.length}
+            />
+          )}
+          {data.localError && (
+            <p role="alert" className="storage-warning">
+              {t(
+                'The local map is unavailable. Start VibeGraph from your terminal or open a snapshot.',
+                'Yerel harita açılamadı. VibeGraph’ı terminalden başlat veya kayıtlı bir harita aç.',
+              )}
+            </p>
+          )}
+          {hasGraph && data.storageWarning && (
+            <p role="status" className="storage-warning">
+              {t(
+                'Your browser could not save this project. Export a snapshot before leaving.',
+                'Tarayıcı projeyi kaydedemedi. Çıkmadan önce haritayı indir.',
+              )}
+            </p>
+          )}
+          <div className="graph-shell">
+            {hasGraph && !snapshot && (
+              <LearningPath
+                key={learningPathOpen ? 'open' : 'closed'}
+                selectedFile={selectedFile}
+                allNodes={index.symbols}
+                allNodesMap={allNodesMap}
+                allEdges={index.calls}
+                provider={ai.provider}
+                aiReady={aiContext.aiReady}
+                onSelectNode={selectLesson}
+                isOpen={learningPathOpen}
+                onToggle={() => setLearningPathOpen(false)}
+                apiKey={aiContext.aiApiKey}
                 selectedModel={effectiveModel}
-                aiReady={aiReady}
-                onOpenAiSettings={openAiSettings}
-                isDemo={isDemo}
-                getCannedChats={getCannedChats}
               />
-            </ErrorBoundary>
-          ) : null}
+            )}
+            <div className="map-space">
+              <ErrorBoundary>
+                {!hasGraph ? (
+                  <Welcome
+                    onRequestUpload={() => uploadRef.current?.openModal()}
+                    onLoadDemo={handleLoadDemo}
+                    onImport={importFile}
+                    isDemoLoading={isDemoLoading}
+                  />
+                ) : list ? (
+                  <SymbolTable
+                    key={projectRevision + '-' + view.mode + '-' + selectedFile}
+                    index={index}
+                    visible={visible}
+                    onSelect={gotoSymbol}
+                    onSnapshot={exportSnapshot}
+                  />
+                ) : (
+                  <React.Suspense
+                    fallback={
+                      <div role="status" className="ep-state">
+                        {t('Preparing map…', 'Harita hazırlanıyor…')}
+                      </div>
+                    }
+                  >
+                    <GraphViewer
+                      focusId={view.mode === 'map' && selectedNode?.id}
+                      {...{ nodes, edges, graphMeta, setNodes, setEdges }}
+                      onNodeClick={selectOnCanvas}
+                      onSnapshot={exportSnapshot}
+                    />
+                  </React.Suspense>
+                )}
+              </ErrorBoundary>
+              {hasGraph && (
+                <>
+                  {!list && <Pager visible={visible} update={update} />}
+                  {showRunner && (
+                    <>
+                      <GhostTutorialPanel
+                        ghostTutorial={ghostTutorial}
+                        stepSummaries={stepSummaries}
+                        totalNodes={totalNodes}
+                        showTutorial={showTutorial}
+                        onClose={() => setShowTutorial(false)}
+                      />
+
+                      {narrator.aiReady && (
+                        <GhostNarration
+                          narration={narration}
+                          isPlaying={isPlaying}
+                          onDisable={disableNarration}
+                        />
+                      )}
+                      <GhostChoices
+                        availableNextNodes={availableNextNodes}
+                        onChoose={onUserChooseNext}
+                        isPlaying={isPlaying}
+                        mode={mode}
+                      />
+                      <GhostRunSummary runSummary={runSummary} isPlaying={isPlaying} />
+                    </>
+                  )}
+                  {!snapshot && (
+                    <ErrorBoundary>
+                      <ChatDrawer
+                        key={projectRevision + modelId}
+                        provider={ai.provider}
+                        providerName={aiContext.providerName}
+                        onAuthError={aiContext.onAuthError}
+                        selectedNode={selectedNode}
+                        allNodes={allNodes}
+                        allEdges={allEdges}
+                        isOpen={chatOpen}
+                        onToggle={() => {
+                          setCodePanelOpen(false);
+                          setChatOpen((v) => !v);
+                        }}
+                        apiKey={apiKey}
+                        selectedModel={effectiveModel}
+                        aiReady={ai.aiContext.aiReady}
+                        onOpenAiSettings={ai.openAiSettings}
+                        isDemo={demo}
+                        getCannedChats={getCannedChats}
+                      />
+                    </ErrorBoundary>
+                  )}
+                </>
+              )}
+            </div>
+            {hasGraph && !list && totalNodes > 0 && (
+              <div className="runner-bar">
+                {showRunner && (
+                  <SimulationControls
+                    isPlaying={isPlaying}
+                    onToggle={handleToggleSimulation}
+                    onReset={onResetSimulation}
+                    stepCount={stepCount}
+                    speed={speed}
+                    onSpeedChange={setSpeed}
+                    currentLabel={currentLabel}
+                    strategy={strategy}
+                    onStrategyChange={setStrategy}
+                    mode={mode}
+                    onModeChange={setMode}
+                    visitedCount={visitedCount}
+                    totalNodes={totalNodes}
+                    showTutorial={showTutorial}
+                    onToggleTutorial={() => setShowTutorial((prev) => !prev)}
+                  />
+                )}
+                {showRunner && aiContext.aiReady && (
+                  <label
+                    className="narration-switch"
+                    title={t(
+                      'Sends a snippet at each step and may use API credits.',
+                      'Her adımda kod gönderir ve API kredisi harcayabilir.',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={narrateFor === modelId}
+                      onChange={(e) => (e.target.checked ? setNarrateFor(modelId) : disableNarration())}
+                    />
+                    {t('AI per step', 'Her adımda YZ')}
+                  </label>
+                )}
+                <button className="runner-trigger" onClick={toggleRunner} aria-expanded={showRunner}>
+                  {showRunner ? <X size={15} /> : <Play size={14} />}{' '}
+                  {showRunner ? t('Close tour', 'Turu kapat') : 'Ghost Runner'}
+                </button>
+              </div>
+            )}
+          </div>
+          {hasGraph && !snapshot && (
+            <CodePanel
+              activeNode={codePanelNode}
+              isGhostRunning={isPlaying}
+              isOpen={codePanelOpen}
+              onToggle={() => {
+                setChatOpen(false);
+                setCodePanelOpen((prev) => !prev);
+              }}
+            />
+          )}
         </div>
-
-        {hasGraph ? (
-          <CodePanel
-            activeNode={codePanelNode}
-            isGhostRunning={isPlaying}
-            isOpen={codePanelOpen}
-            onToggle={handleToggleCodePanel}
-          />
-        ) : null}
+        {hasGraph && panelOpen && (
+          <>
+            <button
+              className="inspector-backdrop"
+              aria-label={t('Return to map', 'Haritaya dön')}
+              onClick={() => (showExplanation ? setExplanationDismissed(true) : togglePanel())}
+            />
+            <Inspector
+              toggleRenders={() => {
+                setIncludeRenders((v) => !v);
+                update({ page: 0 });
+              }}
+              onTryComparison={tryComparison}
+              {...{ index, view, visible, update, baseline, snapshot, onLearn }}
+              setMode={changeMode}
+              selected={selectedNode}
+              onSelect={inspect}
+              isDemo={demo}
+              truncated={graphMeta?.truncated || graphMeta?.incomplete}
+              onBaseline={(arg) =>
+                setBaseline(arg === null ? null : makeSnapshot(index, projectName, graphMeta))
+              }
+              onRead={() => importFile(true)}
+              onClose={togglePanel}
+              onBrief={setBrief}
+              onCode={openSource}
+              onExplain={() => {
+                if (!demo && !aiContext.aiReady) {
+                  ai.openAiSettings();
+                  return;
+                }
+                setChatOpen(false);
+                setExplanationDismissed(false);
+              }}
+            />
+          </>
+        )}
+        <ExplanationPanel
+          node={showExplanation ? selectedNode : null}
+          explanation={explanation}
+          loading={loading}
+          onClose={() => setExplanationDismissed(true)}
+          fetchExplanation={fetchExplanation}
+          onOpenAiSettings={ai.openAiSettings}
+          demoLanguage={demo ? language : undefined}
+        />
       </div>
-
+      {brief && (
+        <BriefDialog
+          index={index}
+          anchor={brief}
+          route={visible?.route}
+          truncated={graphMeta?.truncated || graphMeta?.incomplete}
+          onClose={() => setBrief(null)}
+        />
+      )}
       <AISettingsModal
-        isOpen={aiSettingsOpen}
-        onClose={() => setAiSettingsOpen(false)}
-        apiConfig={aiConfig}
-        draftApiKey={draftApiKey}
-        draftModel={draftModel}
-        configError={aiConfigError}
-        onSave={handleSaveAiSettings}
-        onClear={handleClearAiKey}
-        onDraftApiKeyChange={setDraftApiKey}
-        onDraftModelChange={setDraftModel}
+        {...ai.modal}
+        onSave={(next) => {
+          disconnectContext();
+          ai.modal.onSave(next);
+        }}
+        onClear={() => {
+          disconnectContext();
+          ai.modal.onClear();
+        }}
       />
     </div>
   );
@@ -718,14 +749,14 @@ function AppInner() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <ToastProvider>
-        <ReactFlowProvider>
+    <LocaleProvider>
+      <ErrorBoundary>
+        <ToastProvider>
           <DemoContentProvider>
             <AppInner />
           </DemoContentProvider>
-        </ReactFlowProvider>
-      </ToastProvider>
-    </ErrorBoundary>
+        </ToastProvider>
+      </ErrorBoundary>
+    </LocaleProvider>
   );
 }

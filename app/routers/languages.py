@@ -1,10 +1,7 @@
-"""``/api/languages`` — discoverability for the multi-language pivot.
+"""Discover the active server-side language registry at /api/languages.
 
-The frontend reads this on mount to render per-language icons in node
-badges, drive the language filter, and (in the upload widget) tell the
-user which files actually get analysed. Adding a new language plugin
-under ``analyst/languages/`` automatically extends this response — no
-endpoint edits required.
+Frontend file pickers also maintain a client allowlist so they can filter
+sources before an upload, even while the server is unreachable.
 """
 
 from fastapi import APIRouter, Request

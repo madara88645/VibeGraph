@@ -1,197 +1,95 @@
+"""Start from another working directory without building the target project."""
+
+from argparse import Namespace
+from pathlib import Path
+import asyncio
 import os
-import unittest
-from unittest.mock import patch, MagicMock
+import subprocess
+from unittest.mock import AsyncMock, call, patch
+
+import pytest
 
 import main
+from tools import frontend
 
 
-class TestMainStart(unittest.TestCase):
-    @patch("subprocess.run")
-    @patch("shutil.which")
-    @patch("uvicorn.run")
-    @patch("webbrowser.open")
-    @patch("main.argparse.ArgumentParser.parse_args")
-    @patch("main.console.print")
-    def test_start_npm_found(
-        self,
-        mock_print,
-        mock_parse_args,
-        mock_webbrowser,
-        mock_uvicorn,
-        mock_which,
-        mock_subprocess,
+@pytest.fixture()
+def project(tmp_path, monkeypatch):
+    viewer = tmp_path / "vibegraph" / "explorer"
+    viewer.mkdir(parents=True)
+    monkeypatch.setattr(frontend, "EXPLORER", viewer)
+    checkout = tmp_path / "checkout"
+    (checkout / "explorer").mkdir(parents=True)
+    (checkout / "run.py").write_text("def run():\n    return True\n")
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv("HOST", "127.0.0.1")
+    monkeypatch.setenv("PORT", "8000")
+    return Namespace(target=".", base=None, no_browser=False)
+
+
+def test_start_npm_found(project):
+    with (
+        patch("shutil.which", return_value="/bin/npm") as which,
+        patch("subprocess.run") as run,
+        patch("main.LocalServer") as server,
+        patch("main.webbrowser.open") as browser,
     ):
-        # Set up mocks
-        mock_args = MagicMock()
-        mock_args.command = "start"
-        mock_args.target = "."
-        mock_parse_args.return_value = mock_args
+        main.handle_start(project)
+        which.assert_called_once_with("npm.cmd" if os.name == "nt" else "npm")
+        assert run.call_args_list == [
+            call(["/bin/npm", "ci"], cwd=frontend.EXPLORER, check=True),
+            call(["/bin/npm", "run", "build"], cwd=frontend.EXPLORER, check=True),
+        ]
+        assert not frontend.EXPLORER.is_relative_to(Path.cwd())
+        server.return_value.run.assert_called_once()
+        assert server.return_value.url == "http://127.0.0.1:8000/?project=local"
+        browser.assert_not_called()
 
-        # Mock shutil.which
-        mock_which.return_value = "/usr/bin/npm"
 
-        # We need to test the condition where `npm` is found in PATH.
-        # Given it runs uvicorn.run, which is an infinite blocking loop,
-        # we mocked it above so it just returns immediately instead of starting a server.
-
-        # We also need to patch out os functions temporarily inside test
-        with (
-            patch("os.path.exists") as mock_exists,
-            patch("os.listdir") as mock_listdir,
-            patch("analyst.analyzer.CodeAnalyzer") as mock_analyzer,
-            patch("analyst.exporter.GraphExporter"),
-            patch("shutil.copy"),
-            patch("os.makedirs"),
-        ):
-            mock_analyzer_instance = mock_analyzer.return_value
-            mock_analyzer_instance.analyze_file.return_value = {"graph": MagicMock()}
-
-            def mock_exists_side_effect(path):
-                if path == "explorer/public":
-                    return True
-                if path == os.path.join("explorer", "dist"):
-                    return False
-                if path == os.path.join("explorer", "node_modules"):
-                    return False
-                return True
-
-            mock_exists.side_effect = mock_exists_side_effect
-            mock_listdir.return_value = []  # Empty dist_dir
-
-            # Run
-            main.main()
-
-            # Verify
-            npm_exe = "npm.cmd" if os.name == "nt" else "npm"
-            mock_which.assert_called_once_with(npm_exe)
-
-            # Verify subprocess.run was called with the absolute path
-            expected_calls = [
-                unittest.mock.call(
-                    ["/usr/bin/npm", "install"], cwd="explorer", check=True
-                ),
-                unittest.mock.call(
-                    ["/usr/bin/npm", "run", "build"], cwd="explorer", check=True
-                ),
-            ]
-            mock_subprocess.assert_has_calls(expected_calls)
-            mock_uvicorn.assert_called_once()
-            mock_webbrowser.assert_called_once()
-
-    @patch("subprocess.run")
-    @patch("shutil.which")
-    @patch("main.argparse.ArgumentParser.parse_args")
-    @patch("main.console.print")
-    def test_start_npm_not_found(
-        self, mock_print, mock_parse_args, mock_which, mock_subprocess
+@pytest.mark.parametrize("ready", [True, False])
+def test_browser_only_opens_after_successful_startup(ready):
+    with (
+        patch("uvicorn.Server.startup", new_callable=AsyncMock),
+        patch("main.webbrowser.open") as browser,
     ):
-        # Set up mocks
-        mock_args = MagicMock()
-        mock_args.command = "start"
-        mock_args.target = "."
-        mock_parse_args.return_value = mock_args
+        server = main.LocalServer(main.uvicorn.Config(main.create_app()))
+        server.url = "http://127.0.0.1:8000/?project=local"
+        server.started = ready
+        asyncio.run(server.startup())
+        if ready:
+            browser.assert_called_once_with(server.url)
+        else:
+            browser.assert_not_called()
 
-        # Mock shutil.which to return None
-        mock_which.return_value = None
 
-        with (
-            patch("os.path.exists") as mock_exists,
-            patch("os.listdir") as mock_listdir,
-            patch("analyst.analyzer.CodeAnalyzer") as mock_analyzer,
-            patch("analyst.exporter.GraphExporter"),
-            patch("shutil.copy"),
-            patch("os.makedirs"),
-        ):
-            mock_analyzer_instance = mock_analyzer.return_value
-            mock_analyzer_instance.analyze_file.return_value = {"graph": MagicMock()}
-
-            def mock_exists_side_effect(path):
-                if path == "explorer/public":
-                    return True
-                if path == os.path.join("explorer", "dist"):
-                    return False
-                return True
-
-            mock_exists.side_effect = mock_exists_side_effect
-            mock_listdir.return_value = []
-
-            # Run
-            main.main()
-
-            # Verify error printed and subprocess NOT called
-            npm_exe = "npm.cmd" if os.name == "nt" else "npm"
-            mock_which.assert_called_once_with(npm_exe)
-
-            mock_print.assert_called_with(
-                f"[bold red]Error:[/bold red] Could not find '{npm_exe}' in PATH. Please install Node.js/npm."
-            )
-            mock_subprocess.assert_not_called()
-
-    @patch("subprocess.run")
-    @patch("shutil.which")
-    @patch("uvicorn.run")
-    @patch("webbrowser.open")
-    @patch("main.argparse.ArgumentParser.parse_args")
-    @patch("main.console.print")
-    def test_start_npm_subprocess_error(
-        self,
-        mock_print,
-        mock_parse_args,
-        mock_webbrowser,
-        mock_uvicorn,
-        mock_which,
-        mock_subprocess,
+def test_start_npm_not_found(project):
+    with (
+        patch("shutil.which", return_value=None),
+        patch("subprocess.run") as build,
+        patch("main.LocalServer") as server,
+        pytest.raises(SystemExit, match="Node.js and npm"),
     ):
-        import subprocess
-
-        # Set up mocks
-        mock_args = MagicMock()
-        mock_args.command = "start"
-        mock_args.target = "."
-        mock_parse_args.return_value = mock_args
-
-        # Mock shutil.which
-        mock_which.return_value = "/usr/bin/npm"
-
-        # Mock subprocess to raise CalledProcessError
-        mock_subprocess.side_effect = subprocess.CalledProcessError(
-            1, ["npm", "install"]
-        )
-
-        # We also need to patch out os functions temporarily inside test
-        with (
-            patch("os.path.exists") as mock_exists,
-            patch("os.listdir") as mock_listdir,
-            patch("analyst.analyzer.CodeAnalyzer") as mock_analyzer,
-            patch("analyst.exporter.GraphExporter"),
-            patch("shutil.copy"),
-            patch("os.makedirs"),
-        ):
-            mock_analyzer_instance = mock_analyzer.return_value
-            mock_analyzer_instance.analyze_file.return_value = {"graph": MagicMock()}
-
-            def mock_exists_side_effect(path):
-                if path == "explorer/public":
-                    return True
-                if path == os.path.join("explorer", "dist"):
-                    return False
-                if path == os.path.join("explorer", "node_modules"):
-                    return False
-                return True
-
-            mock_exists.side_effect = mock_exists_side_effect
-            mock_listdir.return_value = []  # Empty dist_dir
-
-            # Run
-            main.main()
-
-            # Verify subprocess.run was called at least once
-            mock_subprocess.assert_called()
-
-            # Verify server is NOT started on build failure
-            mock_uvicorn.assert_not_called()
-            mock_webbrowser.assert_not_called()
+        main.handle_start(project)
+    server.assert_not_called()
+    build.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_start_npm_subprocess_error(project):
+    with (
+        patch("shutil.which", return_value="/bin/npm"),
+        patch(
+            "subprocess.run",
+            side_effect=subprocess.CalledProcessError(1, ["npm", "ci"]),
+        ),
+        patch("main.LocalServer") as server,
+        patch("webbrowser.open") as browser,
+        pytest.raises(SystemExit, match="Could not build"),
+    ):
+        main.handle_start(project)
+    server.assert_not_called()
+    browser.assert_not_called()
+
+
+def test_nonexistent_project_does_not_start(tmp_path):
+    with pytest.raises(SystemExit):
+        main.handle_start(Namespace(target=str(tmp_path / "missing"), no_browser=True))

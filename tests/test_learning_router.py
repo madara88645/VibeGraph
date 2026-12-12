@@ -23,6 +23,17 @@ def _make_temp_py(content: str = "def hello():\n    pass\n") -> str:
 
 
 class TestLearningPath:
+    @patch("app.routers.learning.deps.get_teacher_for_request")
+    def test_opt_out_is_deterministic_even_with_credentials(self, get_teacher):
+        body = {"refine": False, "nodes": [{"id": "main", "data": {"file": "main.py"}}]}
+        first = client.post(
+            "/api/learning-path", json=body, headers={"Authorization": "Bearer demo"}
+        )
+        second = client.post("/api/learning-path", json=body)
+        assert first.status_code == second.status_code == 200
+        assert first.json() == second.json()
+        get_teacher.assert_not_called()
+
     def test_graph_payload_returns_baseline_without_api_key(self):
         nodes = [
             {

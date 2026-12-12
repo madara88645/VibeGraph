@@ -7,12 +7,9 @@ vi.mock('../hooks/useToast', () => ({
     useToast: vi.fn(),
 }));
 
-// Mock heavy syntax highlighter
-vi.mock('react-syntax-highlighter', () => ({
-    Prism: ({ children }) => <pre data-testid="syntax-highlighter">{children}</pre>,
-}));
-vi.mock('react-syntax-highlighter/dist/esm/styles/prism', () => ({
-    oneDark: {},
+// Exercise the panel independently of the lazy grammar bundle.
+vi.mock('./SourceHighlight', () => ({
+    default: ({ children }) => <pre data-testid="syntax-highlighter">{children}</pre>,
 }));
 
 import { useToast } from '../hooks/useToast';

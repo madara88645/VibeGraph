@@ -5,7 +5,7 @@ import { useGraphData } from './useGraphData';
 
 function createCachedGraph() {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     source: 'user_upload',
     nodes: [
       {
@@ -68,6 +68,18 @@ describe('useGraphData', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(result.current.files).toEqual(['src/main.py']);
     expect(result.current.selectedFile).toBe('src/main.py');
+  });
+
+  it('persists structure without any source, documentation or custom node payload', () => {
+    const setNodes = vi.fn(), setEdges = vi.fn();
+    const { result } = renderHook(() => useGraphData(setNodes,setEdges));
+    const upload=createCachedGraph();
+    Object.assign(upload.nodes[0].data, { docstring:'private docs', original_data:{source:'private code'}, fingerprint:'abcd' });
+    upload.nodes[0].source='private future payload';
+    act(()=>result.current.handleUploadSuccess(upload));
+    const stored=localStorage.getItem('vg_v1_graph');
+    expect(stored).not.toContain('private');
+    expect(JSON.parse(stored).nodes[0].data).toMatchObject({file:'src/main.py',fingerprint:'abcd'});
   });
 
   it('drops legacy unversioned cache so old shared graphs do not appear as a user upload', async () => {
@@ -197,13 +209,15 @@ const DEMO_RESULT = {
 describe('useGraphData source tagging', () => {
   beforeEach(() => localStorage.clear());
 
-  it("stores source:'demo' in the graph cache when demo load passes source", () => {
+  it("keeps the demo out of the upload cache so it cannot replace the last project", () => {
     const setNodes = vi.fn();
     const setEdges = vi.fn();
     const { result } = renderHook(() => useGraphData(setNodes, setEdges));
+    act(() => result.current.handleUploadSuccess({...DEMO_RESULT, name:'My project'}));
+    const saved = localStorage.getItem(result.current.cacheKey);
     act(() => result.current.handleUploadSuccess(DEMO_RESULT, null, 'demo'));
-    const cached = JSON.parse(localStorage.getItem(result.current.cacheKey));
-    expect(cached.source).toBe('demo');
+    expect(result.current.source).toBe('demo');
+    expect(localStorage.getItem(result.current.cacheKey)).toBe(saved);
   });
 
   it("defaults to source:'user_upload' for a normal upload", () => {

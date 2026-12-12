@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install Ruff
-        run: pip install ruff
+        run: pip install ruff==0.17.7
       - name: Run Ruff Linter
         run: ruff check . --select E,F --ignore E501,E402 --exclude tests/upload_cases
       - name: Run Ruff Formatter check
@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Bandit
-        run: pip install bandit
+        run: pip install bandit==1.9.4
       - name: Run Security Check
         run: bandit -r . -x ./tests,./explorer,./node_modules -ll -ii
 
@@ -52,9 +52,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest-cov
+        run: pip install -r requirements.txt
       - name: Run tests with coverage
-        run: python -m pytest tests/ -v --cov=. --cov-report=xml
+        run: python -m pytest tests/ app/demo_project -v --cov=. --cov-report=xml
         env:
           GROQ_API_KEY: dummy-key-for-ci
       - name: Upload coverage report
@@ -81,7 +81,7 @@ jobs:
         run: mypy . --ignore-missing-imports --python-version 3.12 --exclude tests --explicit-package-bases --disable-error-code=import-untyped
 
   frontend:
-    name: Frontend Lint & Build
+    name: Frontend and browser checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: explorer/package-lock.json
       - name: Install Dependencies
@@ -104,6 +104,33 @@ jobs:
       - name: Frontend Tests
         run: npx vitest run
         working-directory: explorer
+      - name: Build single-file viewer
+        run: npm run build:offline
+        working-directory: explorer
+      - name: Audit production packages
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: explorer
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install browser dependencies
+        run: |
+          pip install -r requirements.txt playwright==1.66.0
+          python -m playwright install --with-deps chromium
+      - name: Exercise local builds and Git comparison
+        env:
+          VIBEGRAPH_RATE_LIMIT_ENABLED: "false"
+          HOST: "127.0.0.1"
+          PORT: "8000"
+        run: |
+          python -m pytest tests/test_cli_snapshot.py tests/test_agent_cli.py -q
+          python serve.py > "$RUNNER_TEMP/vibegraph.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8000/api/health
+          python verify_backend.py --url http://127.0.0.1:8000
+          python -m tools.smoke --url http://127.0.0.1:8000
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -130,7 +157,7 @@ jobs:
           AFTER: ${{ github.sha }}
         run: |
           # What the Fly image is built from (Dockerfile.fly) plus the deploy config.
-          paths=(app teacher analyst serve.py main.py requirements.txt Dockerfile.fly fly.toml .github/workflows/fly.yml)
+          paths=(app teacher analyst requirements-runtime.txt .dockerignore Dockerfile.fly fly.toml .github/workflows/fly.yml)
           deploy=true
           if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
             echo "No previous commit for this push; deploying."

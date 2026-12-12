@@ -11,13 +11,14 @@ plugin emits dicts of the form
     {"kind": "self_method",  "name": "foo", "class": "Bar"}
     {"kind": "attribute",    "name": "foo", "base": "obj" | None, "parts": [...]}
 
-so that ``CodeAnalyzer._resolve_call`` can stay language-agnostic and consult
+so that ``ProjectLinker._resolve`` can stay language-agnostic and consult
 the originating plugin's ``builtins`` / ``stdlib_modules`` for stub typing.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from hashlib import blake2s
 from typing import Any, Protocol, runtime_checkable
 
 import networkx as nx
@@ -68,6 +69,11 @@ class FileAnalysis:
     definitions: list[dict[str, Any]] = field(default_factory=list)
     pending_calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     imports: list[dict[str, Any]] = field(default_factory=list)
+    # ESM exports map a public binding to a (relative module, local name).
+    # A missing module identifies a name in this file. JSX references have a
+    # separate queue so they cannot be mistaken for direct function calls.
+    exports: dict[str, tuple[str, str]] = field(default_factory=dict)
+    pending_renders: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 
 
 @runtime_checkable
@@ -108,3 +114,13 @@ class LanguageAnalyzer(Protocol):
         edges.
         """
         ...
+
+
+def attach_fingerprints(graph: nx.DiGraph, source: bytes) -> None:
+    """Identify edits across runs without shipping the body of a definition."""
+    lines = source.replace(b"\r\n", b"\n").splitlines(keepends=True)
+    for _, data in graph.nodes(data=True):
+        start, end = data.get("lineno"), data.get("end_lineno")
+        if start and end:
+            body = b"".join(lines[start - 1 : end]).rstrip()
+            data["fingerprint"] = blake2s(body, digest_size=16).hexdigest()

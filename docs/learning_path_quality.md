@@ -1,38 +1,27 @@
-# Learning path quality rubric
+# How the reading order works
 
-VibeGraph builds study order from the **call graph**: each edge means `source` calls `target`. The learning path is **top-down** (execution-following): you meet callers before the functions they call, starting from entry points. This is **not** academic prerequisite order (learn callee before caller).
+The **Learn** panel follows the call graph from callers into the functions they use. It gives a way to read a repository. The code is never run to generate the order.
 
-Implementation: [`app/services/learning_path.py`](../app/services/learning_path.py) (generation) and [`app/services/learning_path_quality.py`](../app/services/learning_path_quality.py) (checks and repair).
+## Generating the steps
 
-## How generation relates to the graph
+[The path service](../app/services/learning_path.py) accepts symbols and directed calls. It drops unknown endpoints, duplicate edges, module containment, imports and explicit JSX use sites. Edges without a kind retain the original call semantics.
 
-1. Score nodes (entry point, public API, hubs, complexity).
-2. Priority heap walk from **all** entry points along **outgoing** call edges.
-3. Append unvisited nodes in score-sorted buckets (public/hubs, then internals).
-4. Optionally AI-refine the first 8 steps (reasons and light reorder).
-5. **Repair** if any call edge would place a caller after its callee.
+1. Score each symbol using entry-point hints, API and side-effect boundaries, call counts and a bounded complexity penalty.
+2. Start a priority queue at the entry points. If none exist, try nodes without incoming calls. A fully cyclic graph can start from all nodes.
+3. Visit outgoing calls. For disconnected subgraphs, walk the remaining candidates in score order. File, line and ID break ties.
+4. An optional model can refine the first eight steps. Restrict the result to valid step IDs and preserve the remaining symbols.
+5. [The quality checks](../app/services/learning_path_quality.py) verify the order. When needed, collapse strongly connected components and topologically sort the resulting acyclic graph. Use the proposed reading order to break ties between groups and inside a recursive group.
 
-Sibling callees may reorder by score (e.g. two functions both called from `main`) — that is intentional and not a rubric failure.
+Two functions may call each other. Both cannot precede each other in a list. They therefore belong to the same reading group. A self-call also imposes no ordering constraint. Calls across groups still impose a strict order. A sibling's score can change its relative position when neither sibling calls the other.
 
-## Known violation sources (before repair)
+## Acceptance criteria
 
-| Source | What goes wrong |
-|--------|------------------|
-| Leftover bucket | Unreachable callers appended after a callee they call |
-| AI refine window | Model permutes steps without edge context in the prompt |
+| Check | Pass condition |
+| --- | --- |
+| Caller before callee | Every call crossing a recursive group boundary, including between ordinary singleton groups, goes forward in the order. |
+| Complete and unique | Every expected symbol appears exactly once and no unknown symbol appears. |
+| Valid numbering | Steps are numbered consecutively starting at one. |
 
-Server-side repair moves callers to just before their callees when Q1 fails.
+Use `assess_learning_path(steps, nodes, edges)` to inspect a result. Its report lists violating edges, duplicate and missing IDs and numbering issues. `build_learning_path` and the graph-aware refinement path apply ordering repair. Model-generated wording can vary across calls.
 
-## Measurable checks
-
-| ID | Name | Pass criterion |
-|----|------|----------------|
-| **Q1** | `caller_before_callee` | For every call edge `(u, v)`, `index(u) < index(v)` in the path |
-| **Q2** | `complete_and_unique` | Every graph node appears exactly once; `len(steps) == len(nodes)` |
-| **Q3** | `step_numbers_valid` | `step` values are `1..N` with no gaps |
-
-`assess_learning_path()` returns a report with booleans and human-readable `violations`. Q1 also lists `violating_edges` as `(caller, callee)` pairs.
-
-## API usage
-
-After `build_learning_path(nodes, edges)` or `refine_learning_path_with_ai(..., nodes=..., edges=...)`, quality enforcement runs automatically. To inspect without changing order, call `assess_learning_path(steps, nodes, edges)` directly in tests or tooling.
+Run `python -m pytest tests/test_learning_path_quality.py tests/test_learning_path_service.py`. Tests include mutual recursion, a long chain with a cycle, disconnected helpers, reversed input order and a model suggesting a nonexistent step.

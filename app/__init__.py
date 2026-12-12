@@ -25,6 +25,7 @@ from starlette.responses import Response
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.rate_limit import limiter
+from app.utils.security import PROJECT_ROOT
 from app.routers import (
     ai,
     chat,
@@ -80,7 +81,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Strict-Transport-Security"] = (
             "max-age=31536000; includeSubDomains"
         )
-        response.headers["Content-Security-Policy"] = "default-src 'self'"
+        # PNG generation decodes the in-memory SVG as an image. Keep scripts
+        # same-origin and grant data/blob URLs solely to the image decoder.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        )
         response.headers["Permissions-Policy"] = (
             "geolocation=(), microphone=(), camera=()"
         )
@@ -135,7 +140,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         await asyncio.gather(cleanup_task, return_exceptions=True)
 
 
-def create_app() -> FastAPI:
+def create_app(*, local_graph: dict | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
     configure_logging()
 
@@ -145,7 +150,7 @@ def create_app() -> FastAPI:
         description=(
             "VibeGraph turns Python, JavaScript and TypeScript projects into "
             "interactive call graphs and provides AI explanations, chat, Ghost Runner "
-            "narration and learning paths via OpenRouter."
+            "narration and learning paths with optional model providers."
         ),
         contact={
             "name": "VibeGraph",
@@ -228,7 +233,7 @@ def create_app() -> FastAPI:
         allow_origins=validated_origins,
         allow_credentials=allow_credentials,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_headers=["Content-Type", "Authorization", "X-VibeGraph-Provider"],
     )
 
     # Validation error handler
@@ -269,8 +274,16 @@ def create_app() -> FastAPI:
     application.include_router(ghost.router)
     application.include_router(languages.router)
 
+    if local_graph is not None:
+        # The deployed service has no route for the CLI's in-memory snapshot.
+        @application.get("/api/local-graph", include_in_schema=False)
+        async def get_local_graph(request: Request) -> Response:
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                return Response(status_code=403)
+            return JSONResponse(local_graph, headers={"Cache-Control": "no-store"})
+
     # Mount static files (Frontend build)
-    static_dir = os.path.join("explorer", "dist")
+    static_dir = os.path.join(PROJECT_ROOT, "explorer", "dist")
     if os.path.exists(static_dir):
         application.mount(
             "/", StaticFiles(directory=static_dir, html=True), name="static"

@@ -244,6 +244,9 @@ class ChatRequest(BaseModel):
 
 
 class LearningPathRequest(BaseModel):
+    # Preserve the original API contract for clients predating this flag.
+    # The workspace explicitly opts out until the user requests a revision.
+    refine: bool = True
     file_path: str | None = Field(default=None, max_length=MAX_FILE_PATH_LENGTH)
     selected_file: str | None = Field(default=None, max_length=MAX_FILE_PATH_LENGTH)
     nodes: list[dict[str, Any]] = Field(default_factory=list, max_length=5000)
@@ -400,6 +403,7 @@ class GraphExportMeta(BaseModel):
 
 
 class UploadResponse(BaseModel):
+    name: str | None = None
     nodes: list[dict[str, Any]]
     edges: list[dict[str, Any]]
     meta: GraphExportMeta | None = None

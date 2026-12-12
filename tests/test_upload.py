@@ -19,7 +19,7 @@ def test_case_a_single_file():
     file_path = "tests/upload_cases/case_a.py"
     with open(file_path, "rb") as f:
         files = {"files": ("case_a.py", f, "text/x-python")}
-        response = client.post("/api/upload-project", files=files, timeout=30.0)
+        response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 200, (
         f"Expected 200, got {response.status_code}: {response.text}"
@@ -38,7 +38,7 @@ def test_case_b_multi_file():
         ("files", ("lib/utils.py", f2, "text/x-python")),
     ]
     try:
-        response = client.post("/api/upload-project", files=files, timeout=30.0)
+        response = client.post("/api/upload-project", files=files)
     finally:
         f1.close()
         f2.close()
@@ -57,7 +57,7 @@ def test_case_c_error_handling():
     file_path = "tests/upload_cases/invalid.py"
     with open(file_path, "rb") as f:
         files = {"files": ("invalid.py", f, "text/x-python")}
-        response = client.post("/api/upload-project", files=files, timeout=30.0)
+        response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 400, (
         f"Expected 400, got {response.status_code}: {response.text}"
@@ -68,7 +68,7 @@ def test_case_c_error_handling():
 def test_upload_project_rejects_python_without_analyzable_code():
     """A .py upload with no functions/classes/calls should not be treated as a graph."""
     files = {"files": ("empty_module.py", BytesIO(b"ANSWER = 42\n"), "text/x-python")}
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 400
     assert "No analyzable code" in response.json()["detail"]
@@ -143,7 +143,7 @@ def test_zip_with_non_utf8_file_returns_200_with_partial_graph():
 
     buffer.seek(0)
     files = {"files": ("proj.zip", buffer, "application/zip")}
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 200, (
         f"Expected 200, got {response.status_code}: {response.text}"
@@ -178,7 +178,7 @@ def test_partial_success_multifile_returns_warnings():
         ("files", ("bad.py", bad_syntax, "text/x-python")),
         ("files", ("huge.py", huge, "text/x-python")),
     ]
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 200, (
         f"Expected 200, got {response.status_code}: {response.text}"
@@ -209,7 +209,7 @@ def test_all_fail_multifile_aggregates_errors():
         ("files", ("syntax_bad.py", bad_syntax, "text/x-python")),
         ("files", ("encoding_bad.py", bad_encoding, "text/x-python")),
     ]
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 400, (
         f"Expected 400, got {response.status_code}: {response.text}"
@@ -236,7 +236,7 @@ def test_same_basename_files_distinguished_in_warnings():
 
     buffer.seek(0)
     files = {"files": ("proj.zip", buffer, "application/zip")}
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 200, (
         f"Expected 200, got {response.status_code}: {response.text}"
@@ -256,7 +256,7 @@ def test_upload_project_size_limit():
     large_content = b"x" * (25 * 1024 * 1024 + 1)
 
     files = {"files": ("large.py", BytesIO(large_content), "text/x-python")}
-    response = client.post("/api/upload-project", files=files, timeout=30.0)
+    response = client.post("/api/upload-project", files=files)
 
     assert response.status_code == 413
     assert (
