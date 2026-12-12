@@ -36,7 +36,7 @@
   text-transform: uppercase;
 }
 .welcome h1 {
-  font-size: clamp(42px, 4.55vw, 70px);
+  font-size: clamp(42px, 4.55vw, 65px);
   letter-spacing: -0.067em;
   line-height: 1.065;
   color: var(--vg-ink);
@@ -318,6 +318,18 @@
   }
   .welcome-actions button span span {
     font-size: 13px;
+  }
+}
+@media (min-width: 821px) and (max-height: 845px) {
+  .welcome {
+    padding-block: 18px;
+  }
+  .welcome-actions {
+    margin-top: 3.5vh;
+    padding-block: 19px;
+  }
+  .welcome footer {
+    margin-top: 17px;
   }
 }
 @media (max-width: 820px) {

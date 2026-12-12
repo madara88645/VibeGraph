@@ -2,12 +2,14 @@
 FROM node:24-alpine AS frontend
 WORKDIR /app/explorer
 COPY explorer/package*.json ./
-RUN --mount=type=secret,id=ca_bundle \
+RUN --mount=type=secret,id=ca_bundle --mount=type=cache,id=vibegraph-npm,target=/root/.npm \
     if [ -f /run/secrets/ca_bundle ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca_bundle; fi && npm ci
-COPY explorer/index.html explorer/vite.config.js ./
-COPY explorer/src/ ./src/
-COPY explorer/public/ ./public/
-RUN npm run build
+# BuildKit mounts the source read-only. Only the compiled assets are retained.
+RUN --mount=type=bind,source=explorer/index.html,target=/app/explorer/index.html \
+    --mount=type=bind,source=explorer/vite.config.js,target=/app/explorer/vite.config.js \
+    --mount=type=bind,source=explorer/src,target=/app/explorer/src \
+    --mount=type=bind,source=explorer/public,target=/app/explorer/public \
+    npm run build
 
 FROM python:3.12-slim
 WORKDIR /app

@@ -1,58 +1,63 @@
-import json
+import sys
+
 import pytest
-from unittest.mock import patch, mock_open
-from validate_report import main
+
+from validate_report import check_review, main
 
 
-def test_missing_file(capsys):
-    with patch("builtins.open", side_effect=FileNotFoundError):
-        with pytest.raises(SystemExit) as exc_info:
-            main()
-
-    assert exc_info.value.code == 1
-    captured = capsys.readouterr()
-    assert "Error: testing_report.json not found" in captured.out
+@pytest.mark.parametrize("data", [[], [{"legacy": True}]])
+def test_legacy_testing_reports(data):
+    check_review(data)
 
 
-def test_invalid_json(capsys):
-    mock_file_content = "invalid json{"
-    with patch("builtins.open", mock_open(read_data=mock_file_content)):
-        with pytest.raises(SystemExit) as exc_info:
-            main()
-
-    assert exc_info.value.code == 1
-    captured = capsys.readouterr()
-    assert "Error: Invalid JSON" in captured.out
-
-
-def test_root_not_array(capsys):
-    mock_file_content = json.dumps({"key": "value"})
-    with patch("builtins.open", mock_open(read_data=mock_file_content)):
-        with pytest.raises(SystemExit) as exc_info:
-            main()
-
-    assert exc_info.value.code == 1
-    captured = capsys.readouterr()
-    assert "Error: Root must be a JSON array" in captured.out
+def test_invalid_file_and_read_errors(tmp_path, monkeypatch):
+    file = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", ["validate_report.py", str(file)])
+    assert main() == 1
+    file.write_text("invalid json")
+    assert main() == 1
+    file.write_text("[]")
+    assert main() == 0
 
 
-def test_valid_json_array(capsys):
-    mock_file_content = json.dumps([{"id": 1}, {"id": 2}])
-    with patch("builtins.open", mock_open(read_data=mock_file_content)):
-        try:
-            main()
-        except SystemExit:
-            pytest.fail("main() raised SystemExit unexpectedly on valid input")
+@pytest.fixture
+def review():
+    symbol = {"symbol": "price", "path": "price.py", "type": "function", "line": 1}
+    return {
+        "analysis": "static",
+        "format": "vibegraph-review/1",
+        "depth": 1,
+        "counts": {"changes": 1, "callers": 1, "testCandidates": 0},
+        "changes": [{**symbol, "kind": "changed"}],
+        "callers": [{**symbol, "distance": 1, "evidence": {"version": "baseline"}}],
+        "testCandidates": [],
+    }
 
-    captured = capsys.readouterr()
-    assert "Error" not in captured.out
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("format", "vibegraph/1"),
+        ("depth", False),
+        ("depth", 0),
+        ("counts", None),
+        ("analysis", "runtime"),
+        ("callers", []),
+        ("changes", [{}]),
+        ("testCandidates", None),
+    ],
+)
+def test_bad_review_shape(review, key, value):
+    with pytest.raises(ValueError):
+        check_review({**review, key: value})
 
 
-def test_generic_exception(capsys):
-    with patch("builtins.open", side_effect=Exception("Simulated error")):
-        with pytest.raises(SystemExit) as exc_info:
-            main()
-
-    assert exc_info.value.code == 1
-    captured = capsys.readouterr()
-    assert "Error: Simulated error" in captured.out
+def test_inconsistent_change_or_evidence(review):
+    check_review(review)
+    for row, key, value in (
+        ("changes", "kind", "pending"),
+        ("callers", "distance", 2),
+        ("callers", "evidence", {"version": "invalid"}),
+    ):
+        with pytest.raises(ValueError):
+            check_review({**review, row: [{**review[row][0], key: value}]})

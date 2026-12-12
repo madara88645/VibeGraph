@@ -124,11 +124,12 @@ jobs:
           HOST: "127.0.0.1"
           PORT: "8000"
         run: |
-          python -m pytest tests/test_cli_snapshot.py -q
+          python -m pytest tests/test_cli_snapshot.py tests/test_agent_cli.py -q
           python serve.py > "$RUNNER_TEMP/vibegraph.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" || true' EXIT
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8000/api/health
+          python verify_backend.py --url http://127.0.0.1:8000
           python -m tools.smoke --url http://127.0.0.1:8000
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

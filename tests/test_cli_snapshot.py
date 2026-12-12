@@ -142,6 +142,7 @@ def test_review_cli_uses_browser_engine_and_local_git(tmp_path):
     cli = [sys.executable, str(Path(main.__file__).resolve()), "review", "."]
     result = run(*cli)
     assert result.startswith("# VibeGraph")
+    assert "1 change · 2 callers · 1 test candidate\n" in result
     assert "store/pricing.py:1" in result and "test_threshold" in result
     assert (
         "shipping_quote" not in result
@@ -150,7 +151,10 @@ def test_review_cli_uses_browser_engine_and_local_git(tmp_path):
     )
     raw = run(*cli, "--format", "json")
     assert str(tmp_path) not in raw and "amount" not in raw and "fingerprint" not in raw
+    from validate_report import check_review
+
     document = json.loads(raw)
+    check_review(document)
     assert document["format"] == "vibegraph-review/1"
     assert document["counts"] == {"changes": 1, "callers": 2, "testCandidates": 1}
     assert document["changes"][0]["path"] == "store/pricing.py"

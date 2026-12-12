@@ -26,6 +26,7 @@ describe('change review', () => {
     const en = reviewChecklist(review, { name: 'earlier', depth: 3 });
     const tr = reviewChecklist(review, { name: 'önceki', depth: 3, language: 'tr' });
     expect(en).toContain('Test candidates');
+    expect(en).toContain('1 change · 4 callers · 1 test candidate\n');
     expect(tr).toContain('Test adayları');
     expect(tr).toMatch(/test_focus_duration.*L5, 7 → `create_step`/);
     expect(tr).toMatch(/build_daily_plan.*→ `LearningPlanner.build_plan`/);

@@ -90,7 +90,7 @@ export default function BriefDialog({ index, anchor, route, truncated, onClose }
           value={brief.text}
         />
         <small>
-          {brief.count} {t('symbols', 'sembol')} · ~{brief.estimate}{' '}
+          {brief.count} {t(brief.count === 1 ? 'symbol' : 'symbols', 'sembol')} · ~{brief.estimate}{' '}
           {t('tokens at 4 characters per token', 'token (token başına 4 karakter)')}
         </small>
         <div className="brief-actions">

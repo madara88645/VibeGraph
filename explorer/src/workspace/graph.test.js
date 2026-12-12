@@ -140,7 +140,7 @@ describe('agent handoff', () => {
     const brief = buildBrief(index, nodes[0].id, { budget: 500 });
     expect(brief.estimate).toBeLessThanOrEqual(500);
     expect(brief.omitted).toBeGreaterThan(0);
-    expect(brief.text).toContain('Omitted for length');
+    expect(brief.text).toContain('The size limit excluded');
   });
 });
 

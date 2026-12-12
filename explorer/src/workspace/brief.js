@@ -1,5 +1,7 @@
 import { labelOf, pathOf, traverse } from './graph.js';
 
+const counted = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
 const tasks = {
   chat: '',
   change: 'Plan the smallest safe change. Check the callers and list regression tests before editing.',
@@ -136,7 +138,7 @@ export function buildBrief(
     lines.push(
       '',
       t(
-        `Omitted for length: ${omitted} symbols and ${skipped} links.`,
+        `The size limit excluded ${counted(omitted, 'symbol')} and ${counted(skipped, 'link')}.`,
         `Uzunluk sınırından dolayı ${omitted} sembol ve ${skipped} bağlantı atlandı.`,
       ),
     );
@@ -165,7 +167,7 @@ export function reviewChecklist(
     '',
     t('Compared with ', 'Karşılaştırılan sürüm ') + '`' + clean(name) + '`.',
     t(
-      `Static call graph, up to ${depth} incoming hops. Check dynamic paths separately.`,
+      `Static call graph, up to ${counted(depth, 'incoming hop')}. Check dynamic paths separately.`,
       `Statik çağrı grafiği, en fazla ${depth} seviye. Dinamik yolları ayrıca kontrol et.`,
     ),
     t(
@@ -176,7 +178,7 @@ export function reviewChecklist(
   lines.push(
     '',
     t(
-      `${changes.length} changes · ${callers.length} callers · ${tests.length} test candidates`,
+      `${counted(changes.length, 'change')} · ${counted(callers.length, 'caller')} · ${counted(tests.length, 'test candidate')}`,
       `${changes.length} değişiklik · ${callers.length} çağıran · ${tests.length} test adayı`,
     ),
   );
