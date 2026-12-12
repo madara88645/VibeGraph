@@ -24,10 +24,11 @@ This is a deliberately failing **sample**, isolated from the VibeGraph tests. Ac
 python -m tools.example_project ../vg-example
 python -m zipfile -e ../vg-example/checkout-before.zip ../vg-example/before
 python -m zipfile -e ../vg-example/checkout-after.zip ../vg-example/after
+python main.py review ../vg-example/after/checkout --before ../vg-example/before/checkout
 ```
 
 1. Open `../vg-example/checkout.vibegraph.json` with **Open a local snapshot**. It includes both versions.
-2. Verify the three-level comparison shows **1 change, 2 callers, 1 test candidate**. The chain is `test_threshold → checkout → total` in `store/pricing.py`. A second `total` lives in `store/shipping.py`. `shipping_quote` should not appear.
+2. Verify the browser and the command above both show **1 change, 2 callers, 1 test candidate**. The chain is `test_threshold → checkout → total` in `store/pricing.py`. A second `total` lives in `store/shipping.py`. `shipping_quote` should not appear.
 3. Run the original test in its own folder. It should pass.
 
 ```sh

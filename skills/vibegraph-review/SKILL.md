@@ -11,6 +11,7 @@ Use the trusted VibeGraph installation for the commands below. Keep the target p
 ## Start with the question
 
 - For a local edit, inspect the working tree against `HEAD`. For a committed branch, use the agreed local base commit, typically the merge base with the target branch.
+- If the user provides two unpacked directories, compare the newer one with `--before PATH_TO_OLDER`. Select matching project roots.
 - For one symbol or a stack frame, skip the revision comparison. Request context for the exact symbol or a relative path and line.
 - If VibeGraph is unavailable or the language is unsupported, say so and inspect the diff and references directly.
 

@@ -66,7 +66,8 @@ python main.py start ../projem --base HEAD
 Windows PowerShell’de ortamı `.venv\Scripts\Activate.ps1` ile etkinleştir. İlk açılışta arayüz VibeGraph’ın kendi `explorer/` dizininde derlenir. Tarayıcıda açılan harita proje dosyalarının içeriğini sunmaz. Kaynak görünümü veya canlı açıklama için güvendiğin bir sunucudaki **Projeni yükle** seçeneğini kullan.
 
 - `--base HEAD` ile son commit’ten beri düzenlediğin veya eklediğin dosyaları incele. Git’in izlediği dosyalar ve yok saymadığı yeni dosyalar kapsama girer.
-- Commit edilmiş bir dalı karşılaştırmak için uygun yerel dal veya commit’i belirt. Bir klasörü karşılaştırma yapmadan açmak için `--base` seçeneğini çıkar.
+- Commit edilmiş bir dalı karşılaştırmak için uygun yerel dal veya commit’i belirt. `review` varsayılan olarak `HEAD` kullanır. `start`, `snapshot` ve `report` komutları karşılaştırma seçeneği verilmezse tek sürümü açar.
+- İki klasörün varsa `python main.py review ../yeni --before ../eski --lang tr` komutuyla Git geçmişi olmadan da karşılaştırabilirsin. İki klasörde proje kökünü aynı seviyeden seç. `--before` seçeneği `start`, `snapshot` ve `report` ile de çalışır.
 - Kod değiştiğinde haritayı güncellemek için komutu tekrar çalıştır. Tarayıcının kendiliğinden açılmasını istemiyorsan `--no-browser` ekle.
 
 | İhtiyacın | Komut |

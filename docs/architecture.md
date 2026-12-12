@@ -30,7 +30,7 @@
 | Portable snapshot | 10,000 nodes and 50,000 edges per revision, 15 MiB for the whole JSON |
 | Historical Git tree | 10,000 selected source files and 64 MiB combined |
 
-[Git comparison](../analyst/revision.py) resolves an explicit local revision to a commit. It reads the selected tree and blobs using Git, parses source copies in a temporary directory and discards them. It performs no checkout, install or build in the target. Large comparisons should use a narrower directory. The baseline represents that same subtree.
+[Git comparison](../analyst/revision.py) resolves an explicit local revision to a commit. It reads the selected tree and blobs using Git, parses source copies in a temporary directory and discards them. It performs no checkout, install or build in the target. Large comparisons should use a narrower directory. The baseline represents that same subtree. With `--before DIR`, the CLI analyzes an older directory using the same rules as the current one, including its own local Git exclusions where applicable. The portable map stores at most one baseline.
 
 ## Explorer
 

@@ -52,10 +52,16 @@ def setup_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Start the local server without opening a browser",
     )
-    parser.add_argument(
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument(
         "--base",
         metavar="REV",
-        help="Compare a project directory with a local Git revision, for example HEAD or main",
+        help="Compare with a local Git revision (review defaults to HEAD)",
+    )
+    comparison.add_argument(
+        "--before",
+        metavar="DIR",
+        help="Compare with an older project folder, including unpacked releases without Git",
     )
     parser.add_argument(
         "--rebuild",
@@ -156,17 +162,44 @@ def handle_export(args):
     console.print(f"[bold blue]Graph exported to:[/bold blue] {output_path}")
 
 
-def _workspace_data(args, graph, incomplete):
-    target = Path(args.target or ".").resolve()
-    data = portable_snapshot(graph, target.name or "Project")
-    if incomplete:
+def _local_map(target: Path, name: str) -> dict:
+    result = local_analyzer(target).analyze_file(str(target))
+    if "error" in result:
+        raise SystemExit(result["error"])
+    if not result["graph"]:
+        raise SystemExit("No supported definitions or calls were found.")
+    data = portable_snapshot(result["graph"], name[:180])
+    if result.get("errors"):
         data["meta"]["incomplete"] = True
+        for error in result["errors"]:
+            warning_console.print(error, markup=False, style="yellow")
+    if data["meta"]["truncated"]:
+        warning_console.print(
+            "Summary graph only. The project exceeds the 10,000 node limit."
+        )
+    return data
+
+
+def _snapshot_data(args):
+    target = Path(args.target).resolve()
+    before = getattr(args, "before", None)
     base = getattr(args, "base", None)
-    if isinstance(base, str) and base:
+    if before is not None:
+        if not before or not Path(before).is_dir() or not target.is_dir():
+            raise SystemExit("Use two existing project directories with --before.")
+    data = _local_map(target, target.name or "Project")
+    if before is not None:
+        previous = Path(before).resolve()
+        # Each root has its own relative paths and Git exclusions. Include a
+        # role label since unpacked releases often have the same folder name.
+        data["baseline"] = _local_map(previous, f"{previous.name[:158]} · before")
+    elif isinstance(base, str) and base:
         try:
             data["baseline"] = revision_snapshot(target, base)
         except ValueError as exc:
-            raise SystemExit(str(exc)) from exc
+            raise SystemExit(
+                f"{exc} To compare two folders, use --before DIR."
+            ) from exc
     if (
         len(data["edges"]) > 50000
         or len(data.get("baseline", {}).get("edges", [])) > 50000
@@ -178,24 +211,6 @@ def _workspace_data(args, graph, incomplete):
         raise SystemExit(
             "Choose a smaller directory. The explorer supports snapshots up to 15 MB."
         )
-    return data
-
-
-def _snapshot_data(args):
-    target = Path(args.target).resolve()
-    result = local_analyzer(target).analyze_file(str(target))
-    if "error" in result:
-        raise SystemExit(result["error"])
-    graph = result["graph"]
-    if not graph:
-        raise SystemExit("No supported definitions or calls were found.")
-    data = _workspace_data(args, graph, bool(result.get("errors")))
-    if data["meta"]["truncated"]:
-        warning_console.print(
-            "Summary graph only. The project exceeds the 10,000 node limit."
-        )
-    for error in result.get("errors", ()):
-        warning_console.print(error, markup=False, style="yellow")
     return data
 
 
@@ -228,7 +243,7 @@ def handle_agent_export(args):
         raise SystemExit(
             "Install Node.js to run review or context. No npm install is required."
         )
-    if args.command == "review":
+    if args.command == "review" and args.before is None:
         args.base = args.base or "HEAD"
     project = _snapshot_data(args)
     options = {
@@ -313,13 +328,15 @@ def main():
     parser = setup_parser()
     args = parser.parse_args()
 
-    if isinstance(args.base, str) and args.command not in {
+    if (args.before is not None or args.base is not None) and args.command not in {
         "snapshot",
         "report",
         "review",
         "start",
     }:
-        parser.error("--base is available with snapshot, report, review and start.")
+        parser.error(
+            "--base and --before are available with snapshot, report, review and start."
+        )
     if args.rebuild is True and args.command != "report":
         parser.error("--rebuild is available with report.")
     if args.command != "review" and (args.depth or args.format):

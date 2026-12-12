@@ -53,7 +53,9 @@ python main.py start ../my-project --base HEAD
 
 On Windows, activate the environment with `.venv\Scripts\Activate.ps1` in PowerShell. First launch builds the viewer in `explorer/`. The local server listens on `127.0.0.1:8000` by default. Add `--no-browser` for a remote shell. Re-run after editing your code to refresh the map.
 
-**Choose the right baseline.** Use `HEAD` for staged and unstaged work, including new nonignored files. Use the local branch or commit you started from for committed changes. Omit `--base` to explore a folder without Git. The CLI reads the selected Git tree without changing your checkout.
+**Choose the right baseline.** Use `HEAD` for staged and unstaged work, including new nonignored files. Use the local branch or commit you started from for committed changes. The CLI reads the selected Git tree without changing your checkout. `review` defaults to `HEAD`. For `start`, `snapshot` and `report`, leaving out both comparison flags opens a single version.
+
+**Have two folders instead?** Use `python main.py review ../new --before ../old` to compare unpacked copies. Point both paths at the same level of the project. `--before` also works with `start`, `snapshot` and `report`.
 
 | I want to… | Command |
 | --- | --- |

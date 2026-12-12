@@ -258,3 +258,93 @@ def test_local_git_failure_never_silently_scans_ignored_files(tmp_path):
     with patch("analyst.revision.shutil.which", return_value=None):
         with pytest.raises(SystemExit, match="Git's file list"):
             main.local_analyzer(tmp_path)
+
+
+def test_folders_compare_at_matching_roots_without_git(tmp_path, monkeypatch):
+    import sys
+    from tools.example_project import write_sources
+
+    old = tmp_path / "Sürüm 1" / "checkout"
+    new = tmp_path / "Sürüm 2" / "checkout"
+    write_sources(old, 100)
+    write_sources(new, 150)
+    report = tmp_path / "comparison.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["main.py", "snapshot", str(new), "--before", str(old), "--out", str(report)],
+    )
+    with patch("main.revision_snapshot") as git:
+        main.main()
+    git.assert_not_called()
+    raw = report.read_text(encoding="utf-8")
+    pair = json.loads(raw)
+    assert pair["name"] == "checkout"
+    assert pair["baseline"]["name"] == "checkout · before"
+    assert "Sürüm" not in raw and "return round" not in raw
+
+    def signatures(part):
+        return {
+            n["id"]: n["data"]["fingerprint"]
+            for n in part["nodes"]
+            if "fingerprint" in n["data"]
+        }
+
+    actual, prior = signatures(pair), signatures(pair["baseline"])
+    assert actual.keys() == prior.keys()
+    assert len([key for key in actual if actual[key] != prior[key]]) == 1
+
+
+def test_folder_review_exposes_warnings_and_test_evidence(
+    tmp_path, monkeypatch, capsys
+):
+    import sys
+    import shutil
+    import pytest
+    from tools.example_project import write_sources
+    from validate_report import check_review
+
+    if not shutil.which("node"):
+        pytest.skip("Node.js is needed to exercise the shared review engine")
+    old, new = tmp_path / "older", tmp_path / "newer"
+    write_sources(old, 100)
+    write_sources(new, 150)
+    (old / "broken.py").write_text("def incomplete(\n")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["main.py", "review", str(new), "--before", str(old), "--format", "json"],
+    )
+    main.main()
+    output = capsys.readouterr()
+    report = json.loads(output.out)
+    check_review(report)
+    assert "broken.py" in output.err
+    assert "partial_graph" in report["warnings"]
+    assert report["counts"] == {"changes": 1, "callers": 2, "testCandidates": 1}
+    assert report["testCandidates"][0]["symbol"] == "test_threshold"
+    assert "shipping_quote" not in output.out
+
+
+def test_folder_comparison_requires_existing_roots_and_a_single_baseline(
+    tmp_path, monkeypatch
+):
+    import pytest
+    import sys
+
+    source = tmp_path / "single.py"
+    source.write_text("def example(): pass\n")
+    for before in [source, tmp_path / "missing", ""]:
+        with pytest.raises(SystemExit, match="directories"):
+            main._snapshot_data(argparse.Namespace(target=tmp_path, before=before))
+    for command in [
+        ["review", "--base", "HEAD"],
+        ["analyze"],
+        ["context", "--symbol", "x"],
+    ]:
+        monkeypatch.setattr(
+            sys, "argv", ["main.py", *command, "--before", str(tmp_path)]
+        )
+        with pytest.raises(SystemExit) as err:
+            main.main()
+        assert err.value.code == 2

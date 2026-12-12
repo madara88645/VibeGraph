@@ -19,16 +19,23 @@ The generator starts with the focus and any selected route. It then considers ca
 Run from a trusted VibeGraph installation with the Python environment active and Node.js 24 available. The target will be read as source data. These commands need neither npm dependencies nor an API key.
 
 ```sh
-python -m tools.example_project ./examples-out
-python -m zipfile -e ./examples-out/checkout-before.zip ./examples-out/before
-python main.py context ./examples-out/before/checkout \
+python -m tools.example_project ../vg-example
+python -m zipfile -e ../vg-example/checkout-before.zip ../vg-example/before
+python main.py context ../vg-example/before/checkout \
   --symbol store/pricing.py:2 --task debug --budget 500 \
   --goal "Which assertion checks the discount threshold?"
 ```
 
 The brief should include `store/pricing.py:1`, `store/checkout.py:4` and `tests/test_checkout.py:4`. It should leave the separate shipping `total` out. Run the command again with `--symbol total` to see the ambiguity message. Use a precise file and line or an exact qualified name such as `Cart.price`. For a line inside a method, the innermost definition takes precedence.
 
-For a branch or uncommitted changes, choose a local Git baseline.
+If you have two unpacked copies, follow the same relative directory structure on each side. This also works on a machine with no Git history.
+
+```sh
+python -m zipfile -e ../vg-example/checkout-after.zip ../vg-example/after
+python main.py review ../vg-example/after/checkout --before ../vg-example/before/checkout
+```
+
+For a branch or uncommitted changes, choose a local Git baseline. With no comparison flag, `review` defaults to `HEAD`.
 
 ```sh
 python main.py review ../my-project --base HEAD --depth 3 --out review.md

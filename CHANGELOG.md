@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Trace a request across files, inspect incoming calls and compare two project maps. Review changes, removed links and candidate tests with the relevant source locations.
-- Open a local snapshot or a self-contained offline HTML report. Use `snapshot`, `report`, `review` and `context` from the CLI. Compare a working tree against a local Git revision with `--base`.
+- Open a local snapshot or a self-contained offline HTML report. Use `snapshot`, `report`, `review` and `context` from the CLI. Compare a working tree against a local Git revision with `--base`, or two directories with `--before`.
 - Prepare a focused Markdown brief for a coding agent. Export review evidence as JSON, or follow the optional review skill.
 - Explore Daily Planner and a reproducible checkout regression without an account. Follow the recorded tours and bilingual guides.
 - Select a model from nine cloud providers or a locally configured Ollama server.
